@@ -43,3 +43,6 @@ next-env.d.ts
 # editors
 .idea/
 .vscode/
+
+# private data (trips, contacts): never committed
+/private/
