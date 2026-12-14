@@ -44,3 +44,36 @@ export const ContrastIcon = make(
     <path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor" stroke="none" />
   </>,
 );
+
+/** Plane pointing right; also drawn filled on the trip card. */
+export const PLANE_PATH =
+  "M21.5 12c0-.8-.7-1.5-1.5-1.5h-5L10 3H8l2.5 7.5H6L4.5 8H3l1 4-1 4h1.5L6 13.5h4.5L8 21h2l5-7.5h5c.8 0 1.5-.7 1.5-1.5Z";
+export const PlaneIcon = make(<path d={PLANE_PATH} />);
+export const BedIcon = make(
+  <>
+    <path d="M3 6v13M3 15h18M21 19v-6a3 3 0 0 0-3-3h-7v5" />
+    <circle cx="7" cy="11.5" r="1.75" />
+  </>,
+);
+export const TicketIcon = make(
+  <>
+    <path d="M3.5 7.5h17v3a1.5 1.5 0 0 0 0 3v3h-17v-3a1.5 1.5 0 0 0 0-3Z" />
+    <path d="M14.5 7.5v9" strokeDasharray="1.5 2.25" />
+  </>,
+);
+export const PlusIcon = make(<path d="M12 5v14M5 12h14" />);
+export const ArrowRightIcon = make(<path d="M5 12h14M13 6l6 6-6 6" />);
+export const PencilIcon = make(<path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" />);
+export const TrashIcon = make(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5h10L18 7M9 7V4.5h6V7" />);
+export const PhoneIcon = make(
+  <path d="M6.5 3.5h3l1.5 4-2 1.25a11 11 0 0 0 6.25 6.25L16.5 13l4 1.5v3a2 2 0 0 1-2 2A15.5 15.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2Z" />,
+);
+export const MessageIcon = make(<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5Z" />);
+export const ExternalIcon = make(<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />);
+export const CopyIcon = make(
+  <>
+    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2" />
+    <path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" />
+  </>,
+);
+export const UploadIcon = make(<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 15v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V15" />);

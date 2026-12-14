@@ -1,114 +1,156 @@
 "use client";
 
-import { useState } from "react";
-import { useStored } from "@/lib/store";
-import { dayKey, daysBetween, useNow } from "@/lib/useNow";
+import { useRef, useState } from "react";
+import { ArrowRightIcon } from "@/components/icons";
+import { dayKey, useNow } from "@/lib/useNow";
+import {
+  countdown,
+  datePart,
+  formatDay,
+  formatRange,
+  formatTime,
+  nextFlight,
+  pickTrip,
+  timePart,
+  tripDates,
+  useTrips,
+  type Stop,
+} from "@/lib/trips";
+import { FlightArc } from "./trip/FlightArc";
+import { TripPanel, type TripSub } from "./trip/TripPanel";
 
-interface Leg {
-  date: string; // YYYY-MM-DD, or "" when not set yet
-  title: string;
-}
-interface Trip {
-  title: string;
-  legs: Leg[];
-}
-
-const sortLegs = (legs: Leg[]) => [...legs].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
-const fmt = (k: string) => {
-  const [y, m, d] = k.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
-};
-
+/** The glance: a fixed-size boarding pass for the next or current trip. "View trip" opens the focus view. */
 export function TripWidget() {
   const now = useNow();
-  const [trip, saveTrip] = useStored<Trip>("trip");
-  const [title, setTitle] = useState("");
-  const [legDate, setLegDate] = useState("");
-  const [legTitle, setLegTitle] = useState("");
-
-  if (!trip) {
-    return (
-      <form
-        className="grid gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (title.trim()) saveTrip({ title: title.trim(), legs: [] });
-          setTitle("");
-        }}
-      >
-        <p className="text-muted">No trip yet. Name it to start the countdown.</p>
-        <div className="flex gap-2">
-          <input id="trip-title" className="field" placeholder="e.g. Costa Rica · Panama · Jamaica" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <button type="submit" className="btn btn-primary">Create</button>
-        </div>
-      </form>
-    );
-  }
+  const { trips } = useTrips();
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [tripId, setTripId] = useState<string | null>(null);
+  const [sub, setSub] = useState<TripSub>(null);
 
   const today = now ? dayKey(now) : null;
-  const next = today ? sortLegs(trip.legs).find((l) => l.date && l.date >= today) : undefined;
-  const days = next && today ? daysBetween(today, next.date) : null;
-  const undated = trip.legs.filter((l) => !l.date).length;
+  const trip = today ? pickTrip(trips, today) : null;
+  const panelTripId = (tripId && trips.some((t) => t.id === tripId) ? tripId : null) ?? trip?.id ?? trips.at(-1)?.id ?? null;
+
+  function openPanel() {
+    setTripId(trip?.id ?? null);
+    // No current or upcoming trip: start on the new-trip form (past trips are one Back away).
+    setSub(trip ? null : { kind: "trip", isNew: true });
+    setOpen(true);
+  }
+
+  if (!now || !today) return <div className="h-60" />;
+
+  const flight = trip && nextFlight(trip, now);
+  const dates = trip && tripDates(trip);
+  const status = trip && countdown(trip, today);
 
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-1 rounded-xl bg-gradient-to-br from-accent/20 to-sun-fill/20 p-4">
-        <span className="label">{trip.title}</span>
-        <p className="font-display text-5xl font-bold tabular-nums">
-          {days === null ? "–" : days === 0 ? "Today" : days}
-          {days !== null && days > 0 && <span className="ml-2 font-sans text-sm font-normal text-muted">{days === 1 ? "day" : "days"}</span>}
-        </p>
-        <p className="text-sm text-muted">
-          {next ? <>until <b className="text-ink">{next.title}</b> · {fmt(next.date)}</> : "Add a dated stop to start the countdown."}
-          {undated > 0 && <span className="text-warn"> · {undated} date{undated > 1 ? "s" : ""} to set</span>}
-        </p>
+    <div className="flex h-60 flex-col gap-3">
+      <div className="flex min-h-7 items-center justify-between gap-3">
+        <p className="label truncate">{trip ? trip.title : "No trips planned"}</p>
+        {status && (
+          <span className="shrink-0 rounded-full bg-accent/12 px-2.5 py-0.5 text-sm font-semibold text-accent">{status}</span>
+        )}
       </div>
 
-      <ol className="grid gap-2">
-        {sortLegs(trip.legs).map((leg) => {
-          const i = trip.legs.indexOf(leg);
-          const past = !!(today && leg.date && leg.date < today);
-          return (
-            <li key={i} className={`flex items-center gap-3 ${past ? "opacity-50" : ""}`}>
-              <input
-                type="date"
-                aria-label={`Date for ${leg.title}`}
-                className="field w-auto py-1 font-mono text-xs"
-                value={leg.date}
-                onChange={(e) => {
-                  const legs = [...trip.legs];
-                  legs[i] = { ...leg, date: e.target.value };
-                  saveTrip({ ...trip, legs });
-                }}
-              />
-              <span className="min-w-0 flex-1">{leg.title}</span>
-              <button
-                type="button"
-                className="btn-ghost"
-                aria-label={`Remove ${leg.title}`}
-                onClick={() => saveTrip({ ...trip, legs: trip.legs.filter((_, j) => j !== i) })}
-              >
-                ✕
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="min-h-0 flex-1">
+        {flight ? (
+          <Route flight={flight} />
+        ) : (
+          <div className="grid h-full grid-cols-[minmax(0,1fr)_minmax(5rem,40%)] items-center gap-4">
+            <div className="grid gap-1">
+              <p className="line-clamp-2 font-display text-2xl leading-tight font-bold sm:text-3xl">
+                {trip ? (dates ? formatRange(dates.start, dates.end) : trip.title) : "Where to next?"}
+              </p>
+              <p className="text-sm text-muted">
+                {trip ? "Add a flight to see your route." : "Plan a trip to start the countdown."}
+              </p>
+            </div>
+            <div className="h-16">
+              <FlightArc muted />
+            </div>
+          </div>
+        )}
+      </div>
 
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!legTitle.trim()) return;
-          saveTrip({ ...trip, legs: [...trip.legs, { date: legDate, title: legTitle.trim() }] });
-          setLegDate("");
-          setLegTitle("");
-        }}
-      >
-        <input type="date" aria-label="New stop date" className="field w-auto" value={legDate} onChange={(e) => setLegDate(e.target.value)} />
-        <input id="leg-title" className="field min-w-40 flex-1" placeholder="Add a stop or flight" value={legTitle} onChange={(e) => setLegTitle(e.target.value)} />
-        <button type="submit" className="btn">Add</button>
-      </form>
+      <div className="flex items-center justify-between gap-3 border-t border-dashed border-line pt-3">
+        {/* Phone: date and times on two lines so the times never truncate. */}
+        <p className="grid min-w-0 font-mono text-sm sm:flex sm:gap-2">
+          {flight ? (
+            flightWhen(flight).map((part, i) => (
+              <span key={i} className="truncate">
+                {i > 0 && <span className="hidden sm:inline">· </span>}
+                {part}
+              </span>
+            ))
+          ) : (
+            <span className="truncate">{dates ? formatRange(dates.start, dates.end) : ""}</span>
+          )}
+        </p>
+        <button
+          ref={openerRef}
+          type="button"
+          className="btn inline-flex shrink-0 items-center gap-1.5 py-1.5 font-medium"
+          aria-label={trip ? "View trip" : undefined}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={openPanel}
+        >
+          {trip ? (
+            <>
+              {/* Short label on phones leaves room for the flight times; aria-label keeps "View trip". */}
+              View<span className="hidden sm:inline">trip</span>
+            </>
+          ) : (
+            "Plan a trip"
+          )}
+          <ArrowRightIcon width={18} height={18} />
+        </button>
+      </div>
+
+      <TripPanel
+        open={open}
+        onClose={() => setOpen(false)}
+        returnFocusRef={openerRef}
+        tripId={panelTripId}
+        onTripId={setTripId}
+        sub={sub}
+        onSub={setSub}
+        today={today}
+      />
+    </div>
+  );
+}
+
+/** [date, "dep → arr"] for the card's footer. */
+function flightWhen(f: Stop): string[] {
+  const dep = timePart(f.start);
+  const arr = f.end && timePart(f.end);
+  const nextDay = f.end && datePart(f.end) !== datePart(f.start) ? " (+1)" : "";
+  return [formatDay(datePart(f.start)), [dep && formatTime(dep), arr && formatTime(arr) + nextDay].filter(Boolean).join(" → ")].filter(
+    Boolean,
+  );
+}
+
+function Route({ flight }: { flight: Stop }) {
+  return (
+    <div className="grid h-full grid-cols-[auto_minmax(3rem,1fr)_auto] items-center gap-x-4">
+      <Airport code={flight.from} city={flight.fromPlace?.name} />
+      {/* Lift the arc so its ends sit level with the codes, not the city names. */}
+      <div className="h-16 pb-5">
+        <FlightArc />
+      </div>
+      <Airport code={flight.to} city={flight.place?.name} end />
+    </div>
+  );
+}
+
+function Airport({ code, city, end = false }: { code?: string; city?: string; end?: boolean }) {
+  return (
+    <div className={`grid min-w-0 gap-1 ${end ? "justify-items-end text-right" : ""}`}>
+      <span className="font-display text-4xl leading-none font-bold tracking-tight sm:text-5xl">{code || "···"}</span>
+      <span className="max-w-[9rem] truncate text-sm text-muted">{city ?? " "}</span>
     </div>
   );
 }

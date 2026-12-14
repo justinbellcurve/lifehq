@@ -1,88 +1,117 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { config } from "@/config";
+import { describe, useForecast, type Forecast } from "@/lib/weather";
+import { dayKey, useNow } from "@/lib/useNow";
+import {
+  datePart,
+  formatDay,
+  nextCityStop,
+  pickTrip,
+  placeLabel,
+  stopToday,
+  tripPhase,
+  useTrips,
+  type Place,
+} from "@/lib/trips";
 
-// Open-Meteo: free, no API key. https://open-meteo.com
-interface Forecast {
-  current: { temperature_2m: number; apparent_temperature: number; weather_code: number; wind_speed_10m: number };
-  daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: number[] };
-}
+const HOME: Place = {
+  name: config.home.city,
+  latitude: config.home.latitude,
+  longitude: config.home.longitude,
+  timezone: config.home.timezone,
+};
 
-function describe(code: number) {
-  if (code === 0) return "Clear";
-  if (code <= 2) return "Partly cloudy";
-  if (code === 3) return "Overcast";
-  if (code <= 48) return "Fog";
-  if (code <= 57) return "Drizzle";
-  if (code <= 67) return "Rain";
-  if (code <= 77) return "Snow";
-  if (code <= 82) return "Showers";
-  if (code <= 86) return "Snow showers";
-  return "Thunderstorms";
-}
-
-const URL_ =
-  "https://api.open-meteo.com/v1/forecast?" +
-  new URLSearchParams({
-    latitude: String(config.home.latitude),
-    longitude: String(config.home.longitude),
-    current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m",
-    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-    timezone: config.home.timezone,
-    forecast_days: "4",
-  });
-
+/** Home weather, or during a trip: today's stop's city, plus the next city's forecast if different. */
 export function WeatherWidget() {
-  const [data, setData] = useState<Forecast | null>(null);
-  const [error, setError] = useState(false);
+  const now = useNow();
+  const { trips } = useTrips();
+  const today = now ? dayKey(now) : null;
 
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      fetch(URL_)
-        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        .then((d: Forecast) => {
-          if (!alive) return;
-          setData(d);
-          setError(false);
-        })
-        .catch(() => {
-          if (alive) setError(true);
-        });
-    load();
-    const id = setInterval(load, 15 * 60_000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
+  const trip = today ? pickTrip(trips, today) : null;
+  const onTrip = !!(trip && today && tripPhase(trip, today) === "current");
+  const here = (onTrip && stopToday(trip!, today!)?.place) || null;
+  const next = here ? nextCityStop(trip!, today!, here) : undefined;
 
-  if (error && !data) return <p className="text-muted">Couldn&apos;t load the weather. It retries every 15 minutes.</p>;
-  if (!data) return <p className="text-muted">Loading weather for {config.home.city}…</p>;
-
-  const c = data.current;
+  const place = here ?? HOME;
   return (
-    <div className="grid gap-4">
-      <div>
-        <span className="label">{config.home.city}</span>
-        <p className="font-display text-5xl font-bold tabular-nums">{Math.round(c.temperature_2m)}°</p>
-        <p className="text-sm text-muted">
-          {describe(c.weather_code)} · feels like {Math.round(c.apparent_temperature)}° · wind {Math.round(c.wind_speed_10m)} km/h
-        </p>
-      </div>
-      <ul className="grid grid-cols-3 gap-2">
-        {data.daily.time.slice(1, 4).map((t, i) => (
-          <li key={t} className="grid gap-0.5 rounded-lg bg-sunk p-2 text-center">
-            <span className="label">{new Date(t + "T12:00").toLocaleDateString("en-CA", { weekday: "short" })}</span>
-            <span className="text-sm">{describe(data.daily.weather_code[i + 1])}</span>
-            <span className="font-mono text-sm tabular-nums">
-              {Math.round(data.daily.temperature_2m_max[i + 1])}° / {Math.round(data.daily.temperature_2m_min[i + 1])}°
-            </span>
-            <span className="font-mono text-xs text-muted">{data.daily.precipitation_probability_max[i + 1]}% precip</span>
-          </li>
-        ))}
-      </ul>
+    <div className="grid gap-5">
+      <CurrentWeather place={place} label={here ? placeLabel(here) : HOME.name} today={today} />
+      {next?.place && <NextCity place={next.place} from={datePart(next.start)} today={today!} />}
     </div>
   );
+}
+
+function CurrentWeather({ place, label, today }: { place: Place; label: string; today: string | null }) {
+  const { data, error } = useForecast(place);
+  return (
+    <section aria-label={`Weather in ${label}`} className="grid gap-4">
+      <div>
+        <span className="label">{label}</span>
+        {data ? (
+          <>
+            <p className="font-display text-5xl font-bold tabular-nums">{Math.round(data.current.temperature_2m)}°</p>
+            <p className="text-sm text-muted">
+              {describe(data.current.weather_code)} · feels like {Math.round(data.current.apparent_temperature)}° · wind{" "}
+              {Math.round(data.current.wind_speed_10m)} km/h
+            </p>
+          </>
+        ) : (
+          <Status error={error} />
+        )}
+      </div>
+      {data && today && <Days data={data} from={nextDay(data, today)} />}
+    </section>
+  );
+}
+
+function NextCity({ place, from, today }: { place: Place; from: string; today: string }) {
+  const { data, error } = useForecast(place);
+  const start = from > today ? from : nextDay(data, today);
+  const inRange = data?.daily.time.includes(start);
+  return (
+    <section aria-label={`Forecast for ${place.name}`} className="grid gap-2 border-t border-line pt-4">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="label">Next · {place.name}</span>
+        <span className="text-sm text-muted">from {formatDay(from)}</span>
+      </p>
+      {!data ? (
+        <Status error={error} />
+      ) : inRange ? (
+        <Days data={data} from={start} />
+      ) : (
+        <p className="text-sm text-muted">The forecast covers 16 days; it&apos;ll show up closer to the date.</p>
+      )}
+    </section>
+  );
+}
+
+/** The first forecast day after `today` (forecast days are in the place's own time zone). */
+const nextDay = (data: Forecast | null, today: string) => data?.daily.time.find((t) => t > today) ?? today;
+
+function Days({ data, from }: { data: Forecast; from: string }) {
+  const start = data.daily.time.indexOf(from);
+  if (start < 0) return null;
+  const d = data.daily;
+  return (
+    <ul className="grid grid-cols-3 gap-2">
+      {d.time.slice(start, start + 3).map((t, j) => {
+        const i = start + j;
+        return (
+          <li key={t} className="grid gap-0.5 rounded-lg bg-sunk p-2 text-center">
+            <span className="label">{formatDay(t, { month: undefined, day: undefined })}</span>
+            <span className="text-sm">{describe(d.weather_code[i])}</span>
+            <span className="font-mono text-sm tabular-nums">
+              {Math.round(d.temperature_2m_max[i])}° / {Math.round(d.temperature_2m_min[i])}°
+            </span>
+            <span className="font-mono text-xs text-muted">{d.precipitation_probability_max[i]}% precip</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Status({ error }: { error: boolean }) {
+  return <p className="text-sm text-muted">{error ? "Couldn't load the weather. It retries every 15 minutes." : "Loading…"}</p>;
 }
