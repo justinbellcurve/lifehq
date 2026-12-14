@@ -100,6 +100,11 @@ export function useTrips() {
   const saveTrip = (trip: Trip) =>
     save(trips.some((t) => t.id === trip.id) ? trips.map((t) => (t.id === trip.id ? trip : t)) : [...trips, trip]);
   const deleteTrip = (id: string) => save(trips.filter((t) => t.id !== id));
+  /** Undo a delete: put the trip back where it was (order decides which undated trip the card shows). */
+  const restoreTrip = (trip: Trip, index: number) => {
+    const rest = trips.filter((t) => t.id !== trip.id);
+    save([...rest.slice(0, index), trip, ...rest.slice(index)]);
+  };
   const saveStop = (tripId: string, stop: Stop) => {
     const trip = trips.find((t) => t.id === tripId);
     if (!trip) return;
@@ -111,7 +116,7 @@ export function useTrips() {
     if (trip) saveTrip({ ...trip, stops: trip.stops.filter((s) => s.id !== stopId) });
   };
 
-  return { trips, saveTrip, deleteTrip, saveStop, deleteStop };
+  return { trips, saveTrip, deleteTrip, restoreTrip, saveStop, deleteStop };
 }
 
 export const newId = () => crypto.randomUUID();

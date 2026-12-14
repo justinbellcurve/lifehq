@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { CityField } from "@/components/CityField";
+import { DateTimeField } from "@/components/DateTimeField";
 import { CloseIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { datePart, newId, timePart, type Contact, type Place, type Stop, type StopType } from "@/lib/trips";
 import { STOP_TYPES } from "./stopTypes";
@@ -165,10 +166,17 @@ export function StopForm({ stop, onSave, onDelete }: Props) {
         </div>
       )}
 
-      <DateTime id={`${id}-start`} label={`${labels.start} (local time)`} date={startDate} time={startTime} onDate={setStartDate} onTime={setStartTime} />
-      <DateTime
+      <DateTimeField
+        id={`${id}-start`}
+        legend={`${labels.start} (local time)`}
+        date={startDate}
+        time={startTime}
+        onDate={setStartDate}
+        onTime={setStartTime}
+      />
+      <DateTimeField
         id={`${id}-end`}
-        label={`${labels.end} (local time, optional)`}
+        legend={`${labels.end} (local time, optional)`}
         date={endDate}
         time={endTime}
         onDate={setEndDate}
@@ -232,28 +240,6 @@ function Field({ id, label, children }: { id: string; label: string; children: R
       </label>
       {children}
     </div>
-  );
-}
-
-interface DateTimeProps {
-  id: string;
-  label: string;
-  date: string;
-  time: string;
-  onDate: (v: string) => void;
-  onTime: (v: string) => void;
-  min?: string;
-}
-
-function DateTime({ id, label, date, time, onDate, onTime, min }: DateTimeProps) {
-  return (
-    <fieldset className="grid gap-1">
-      <legend className="label mb-1">{label}</legend>
-      <div className="grid grid-cols-[1fr_9.5rem] gap-2">
-        <input id={id} type="date" aria-label={`${label} date`} className="field" value={date} min={min || undefined} onChange={(e) => onDate(e.target.value)} />
-        <input type="time" aria-label={`${label} time`} className="field" value={time} onChange={(e) => onTime(e.target.value)} />
-      </div>
-    </fieldset>
   );
 }
 

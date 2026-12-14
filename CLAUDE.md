@@ -45,7 +45,9 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   UTC offsets). Real trips live in `/private/` (gitignored) or in storage; never copy them into `src/`.
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
-  .btn-primary .btn-ghost .icon-btn .menu-row`.
+  .btn-primary .btn-ghost .icon-btn .menu-row`. Destructive actions confirm with
+  `ConfirmDialog` (never `window.confirm`) and can offer Undo via `Toast`. Date/time inputs use `DateTimeField`
+  or `.field-date` (iOS Safari sizing fixes).
 
 ## Rules
 - The repo is PUBLIC (recruiters may read it). Never commit secrets or personal data:

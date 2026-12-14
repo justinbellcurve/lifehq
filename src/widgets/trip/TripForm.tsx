@@ -7,16 +7,15 @@ import type { Trip } from "@/lib/trips";
 interface Props {
   trip?: Trip;
   onSave: (title: string) => void;
+  /** Opens the delete confirmation. */
   onDelete?: () => void;
 }
 
-/** Name a new trip, or rename / delete one. */
+/** Name a new trip, or rename one (Delete trip sits apart at the bottom). */
 export function TripForm({ trip, onSave, onDelete }: Props) {
   const id = useId();
   const [title, setTitle] = useState(trip?.title ?? "");
   const [error, setError] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const stops = trip?.stops.length ?? 0;
 
   return (
     <form
@@ -41,22 +40,14 @@ export function TripForm({ trip, onSave, onDelete }: Props) {
         <button type="submit" className="btn btn-primary">
           {trip ? "Save" : "Create trip"}
         </button>
-        {onDelete &&
-          (confirmDelete ? (
-            <>
-              <button type="button" className="btn ml-auto border-warn text-warn" onClick={onDelete}>
-                Delete trip{stops ? ` and ${stops} stop${stops === 1 ? "" : "s"}` : ""}
-              </button>
-              <button type="button" className="btn-ghost" onClick={() => setConfirmDelete(false)}>
-                Keep
-              </button>
-            </>
-          ) : (
-            <button type="button" className="btn-ghost ml-auto inline-flex items-center gap-1.5" onClick={() => setConfirmDelete(true)}>
-              <TrashIcon width={18} height={18} /> Delete trip…
-            </button>
-          ))}
       </div>
+      {onDelete && (
+        <div className="mt-6 border-t border-line pt-4">
+          <button type="button" className="btn btn-destructive" onClick={onDelete}>
+            <TrashIcon width={18} height={18} className="text-warn" /> Delete trip
+          </button>
+        </div>
+      )}
     </form>
   );
 }

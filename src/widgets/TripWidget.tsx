@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ArrowRightIcon } from "@/components/icons";
+import { Toast } from "@/components/Toast";
 import { dayKey, useNow } from "@/lib/useNow";
 import {
   countdown,
@@ -15,6 +16,7 @@ import {
   tripDates,
   useTrips,
   type Stop,
+  type Trip,
 } from "@/lib/trips";
 import { FlightArc } from "./trip/FlightArc";
 import { TripPanel, type TripSub } from "./trip/TripPanel";
@@ -22,7 +24,8 @@ import { TripPanel, type TripSub } from "./trip/TripPanel";
 /** The glance: a fixed-size boarding pass for the next or current trip. "View trip" opens the focus view. */
 export function TripWidget() {
   const now = useNow();
-  const { trips } = useTrips();
+  const { trips, restoreTrip } = useTrips();
+  const [deleted, setDeleted] = useState<{ trip: Trip; index: number } | null>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [tripId, setTripId] = useState<string | null>(null);
@@ -118,7 +121,21 @@ export function TripWidget() {
         sub={sub}
         onSub={setSub}
         today={today}
+        onDeleted={(t, index) => setDeleted({ trip: t, index })}
       />
+
+      {deleted && (
+        <Toast
+          id={deleted.trip.id}
+          message="Trip deleted"
+          actionLabel="Undo"
+          onAction={() => {
+            restoreTrip(deleted.trip, deleted.index);
+            setDeleted(null);
+          }}
+          onDismiss={() => setDeleted(null)}
+        />
+      )}
     </div>
   );
 }
