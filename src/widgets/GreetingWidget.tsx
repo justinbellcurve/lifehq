@@ -1,6 +1,7 @@
 "use client";
 
 import { config } from "@/config";
+import { SyncStatus } from "@/components/auth/SyncStatus";
 import { AppMenu } from "@/components/menu/AppMenu";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNow } from "@/lib/useNow";
@@ -27,6 +28,7 @@ export function GreetingWidget() {
         <p className="mr-2 font-mono text-xl tabular-nums text-muted sm:text-2xl">
           {now?.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) ?? ""}
         </p>
+        <SyncStatus />
         <ThemeToggle />
         <AppMenu />
       </div>

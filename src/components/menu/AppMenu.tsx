@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ChevronRightIcon, MenuIcon } from "@/components/icons";
 import { SlidePanel } from "@/components/SlidePanel";
+import { useSyncState } from "@/lib/store";
 import { menuItems } from "./menuItems";
 
 /** Hamburger button + the app menu (items from menuItems.ts, each with a sub-panel). */
@@ -10,7 +11,9 @@ export function AppMenu() {
   const openerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [itemId, setItemId] = useState<string | null>(null);
-  const item = menuItems.find((i) => i.id === itemId);
+  const { auth } = useSyncState();
+  const items = menuItems.filter((i) => !i.signedInOnly || auth === "signed-in");
+  const item = items.find((i) => i.id === itemId);
 
   return (
     <>
@@ -40,7 +43,7 @@ export function AppMenu() {
       >
         <nav aria-label="Settings">
           <ul className="grid gap-1">
-            {menuItems.map(({ id, label, Icon, Value }) => (
+            {items.map(({ id, label, Icon, Value }) => (
               <li key={id}>
                 <button type="button" className="menu-row" onClick={() => setItemId(id)}>
                   <Icon className="text-muted" />

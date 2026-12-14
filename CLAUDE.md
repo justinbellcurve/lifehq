@@ -20,8 +20,13 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   (`full | wide | half | third` on a 12-column grid) and `onPhone` (shown in the one-column phone view).
 - Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else.
 - `src/components/Dashboard.tsx` renders the desktop "wall" grid and phone "glance" layout.
-- `src/lib/store.ts`: `useStored(key)` is the only way widgets persist data. It uses localStorage today;
-  the Supabase migration replaces its internals and widgets should not need to change.
+- `src/lib/store.ts`: `useStored(key)` is the only way widgets persist data. Each key is one row in Supabase
+  `user_data` (migration in `supabase/migrations/`), synced by `src/lib/sync.ts`: localStorage is the offline
+  cache, Realtime + refetch on focus keep devices in step, last write wins on `updated_at`, and first sign-in
+  uploads local keys insert-only (never overwriting cloud rows). Without the env vars it runs local-only.
+- Auth: `src/components/auth/` (sign-in gate, header sync status, Sign out panel). Email + password, one account
+  made in the dashboard, sign-ups off. Client uses `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+  (a publishable `sb_publishable_` key); never a secret / service_role key.
 - `src/lib/useNow.ts`: the clock. Never call `new Date()`/`Date.now()` during render or in server
   components (Cache Components fails the prerender); use `useNow()` or call it inside event handlers/effects.
 - `src/config.ts`: non-private settings only (name, home city coordinates).

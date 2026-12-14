@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
-import { ContrastIcon, type Icon } from "@/components/icons";
+import { AccountPanel } from "@/components/auth/AccountPanel";
+import { ContrastIcon, SignOutIcon, type Icon } from "@/components/icons";
 import { ThemeSettings, ThemeValue } from "./ThemeSettings";
 
 export type MenuItem = {
@@ -10,6 +11,8 @@ export type MenuItem = {
   Value?: ComponentType;
   /** Body of the sub-panel that slides in; the menu supplies its header and back button. */
   Panel: ComponentType;
+  /** Only shown when signed in to sync. */
+  signedInOnly?: boolean;
 };
 
 /**
@@ -18,4 +21,5 @@ export type MenuItem = {
  */
 export const menuItems: MenuItem[] = [
   { id: "theme", label: "Theme", Icon: ContrastIcon, Value: ThemeValue, Panel: ThemeSettings },
+  { id: "account", label: "Sign out", Icon: SignOutIcon, Panel: AccountPanel, signedInOnly: true },
 ];

@@ -1,24 +1,17 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { getServerSyncState, getSyncState, readRaw, subscribeKey, subscribeSync, write } from "./sync";
 
 /*
- * Tiny key-value store for widget data.
- * For the proof of concept it saves to this browser (localStorage).
- * Step 3 swaps the internals for Supabase; widgets keep calling useStored().
+ * Key-value store for widget data. Widgets only ever call useStored().
+ * Values are cached in localStorage and, when signed in, synced to Supabase (see sync.ts).
  */
 
-const PREFIX = "lifehq:";
-const listeners = new Map<string, Set<() => void>>();
 const cache = new Map<string, { raw: string | null; value: unknown }>();
 
 function read<T>(key: string): T | null {
-  let raw: string | null = null;
-  try {
-    raw = window.localStorage.getItem(PREFIX + key);
-  } catch {
-    /* storage unavailable */
-  }
+  const raw = readRaw(key);
   const hit = cache.get(key);
   if (hit && hit.raw === raw) return hit.value as T | null;
   let value: unknown = null;
@@ -31,40 +24,17 @@ function read<T>(key: string): T | null {
   return value as T | null;
 }
 
-function notify(key: string) {
-  listeners.get(key)?.forEach((l) => l());
-}
-
-export function write<T>(key: string, value: T | null) {
-  try {
-    if (value === null) window.localStorage.removeItem(PREFIX + key);
-    else window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
-  } catch {
-    /* storage unavailable */
-  }
-  notify(key);
-}
-
-function subscribe(key: string, cb: () => void) {
-  let set = listeners.get(key);
-  if (!set) listeners.set(key, (set = new Set()));
-  set.add(cb);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === PREFIX + key) cb();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    set.delete(cb);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
 /** Read and write one stored value. `null` until loaded or when empty. */
 export function useStored<T>(key: string): [T | null, (v: T | null) => void] {
   const value = useSyncExternalStore(
-    (cb) => subscribe(key, cb),
+    (cb) => subscribeKey(key, cb),
     () => read<T>(key),
     () => null,
   );
   return [value, (v) => write(key, v)];
+}
+
+/** Sign-in and sync status (for the gate, the header indicator and the menu). */
+export function useSyncState() {
+  return useSyncExternalStore(subscribeSync, getSyncState, getServerSyncState);
 }
