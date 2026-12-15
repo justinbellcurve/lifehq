@@ -73,6 +73,14 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   `src/lib/weatherModel.ts`; `src/lib/weather.ts` has the shared client cache (`useWeather`), saved cities (synced
   `weatherCities` key) and opt-in location (per device, never on load; Home from `config.home` otherwise). Order:
   location/Home, today's trip city, saved A–Z. Icons and the animated sky: `src/components/weather/`.
+- Sports ("My teams"): one `SportsProvider` per source (`src/lib/server/sports/`: teams, schedule, live), chosen per
+  league in `providerFor` (ESPN's site API for NHL/NBA/MLB/NFL/MLS/WNBA; TheSportsDB free key for CFL, by ID only,
+  rate-limited, rounds cached and shared; HockeyTech for the PWHL with `HOCKEYTECH_KEY`, server-only, else
+  TheSportsDB). Routes `/api/sports/{teams,schedule,live}`; `use cache` ~24 h teams, ~3 h schedules, ~30 s live.
+  Shapes and pure logic (W/L/T/OTL, live window, local times, fallback colours) in `src/lib/sportsModel.ts`; the
+  client (`src/lib/sports.ts`, on `src/lib/remote.ts`) keeps followed teams in the synced `sportsTeams` key and polls
+  live scores every minute only while a shown team's game is (or should be) on (card favourites, an open overview). Logos are hotlinked, never
+  committed. The overview banner is the venue's Unsplash photo (`useVenuePhoto`, "<venue> <city>" → city skyline).
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn

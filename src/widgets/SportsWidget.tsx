@@ -1,17 +1,249 @@
 "use client";
 
-const TEAMS = ["Maple Leafs", "Raptors", "Blue Jays", "Bills", "Tiger-Cats"];
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { PlusIcon } from "@/components/icons";
+import { SlideDots } from "@/components/SlideDots";
+import { SlidePanel } from "@/components/SlidePanel";
+import { TeamLogo } from "@/components/sports/TeamLogo";
+import { Toast } from "@/components/Toast";
+import { useFollowedTeams, useTeamGames } from "@/lib/sports";
+import { gameDate, gameWhen, leagueOf, liveStatus, outcome, scoreLine, teamKey, type FollowedTeam, type LeagueId } from "@/lib/sportsModel";
+import { useNow } from "@/lib/useNow";
+import { useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
+import { AddTeam } from "./sports/AddTeam";
+import { LiveBadge, LiveScore, Opponent, OutcomeBadge, TeamBackdrop, venueAndTv } from "./sports/parts";
+import { TeamList } from "./sports/TeamList";
+import { TeamOverview } from "./sports/TeamOverview";
 
-// Placeholder until the sports module is built (first full module after the POC).
+/**
+ * My teams: favourite teams one at a time over their colours, cycling every 6 s with dots (paused
+ * while the panel is open, a mouse moves over it, or keyboard focus is in it). Each shows the live
+ * score, else the next game, else the last result. Tapping the card opens that team's overview.
+ * Footer: "View teams" (the list) and "Add team".
+ */
+/** Time on each team (as the trip card). */
+const SLIDE_MS = 6000;
+
 export function SportsWidget() {
+  const now = useNow();
+  const followed = useFollowedTeams();
+  const { teams } = followed;
+  const favorites = teams.filter((t) => t.favorite);
+
+  const openerRef = useRef<HTMLElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [overview, setOverview] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [addLeague, setAddLeague] = useState<LeagueId | null>(null);
+  const [removed, setRemoved] = useState<{ team: FollowedTeam; index: number } | null>(null);
+  const panelTeam = teams.find((t) => teamKey(t) === overview) ?? null;
+
+  const pause = useSlideshowPause();
+  const setKey = favorites.map(teamKey).join("|");
+  const [index, go] = useSlideshow(setKey, favorites.length, 0, open || pause.paused, SLIDE_MS);
+  const team = favorites[index] ?? null;
+
+  function openPanel(opener: HTMLElement, view: { team?: string | null; add?: boolean }) {
+    openerRef.current = opener;
+    setOverview(view.team ?? null);
+    setAdding(!!view.add);
+    setAddLeague(null);
+    setOpen(true);
+  }
+
+  function onCardClick(e: MouseEvent) {
+    if (!team || (e.target as Element).closest("a, button")) return;
+    openPanel(e.currentTarget as HTMLElement, { team: teamKey(team) });
+  }
+
+  function unfollow(key: string) {
+    const r = followed.unfollow(key);
+    if (r) setRemoved(r);
+    if (overview === key) setOverview(null);
+  }
+
+  const button = (label: ReactNode, onClick: (el: HTMLElement) => void, primary = false) => (
+    <button
+      type="button"
+      className={
+        primary
+          ? "btn btn-primary mr-2 inline-flex items-center gap-1.5 py-1.5 font-medium whitespace-nowrap"
+          : "btn mr-2 inline-flex items-center gap-1.5 bg-bg/70 py-1.5 font-medium whitespace-nowrap"
+      }
+      aria-haspopup="dialog"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(e.currentTarget);
+      }}
+    >
+      {label}
+    </button>
+  );
+  const addButton = (primary = false) => button(<><PlusIcon width={18} height={18} /> Add team</>, (el) => openPanel(el, { add: true }), primary);
+
   return (
-    <div className="grid gap-3">
-      <p className="text-muted">Schedules, scores and game-time alerts are coming next.</p>
-      <ul className="flex flex-wrap gap-2">
-        {TEAMS.map((t) => (
-          <li key={t} className="rounded-full border border-line px-3 py-1 text-sm">{t}</li>
-        ))}
-      </ul>
+    <>
+      <div
+        className={`on-team relative isolate overflow-hidden ${team ? "cursor-pointer" : ""}`}
+        onClick={onCardClick}
+        {...pause.handlers}
+      >
+        {team && <TeamBackdrop key={teamKey(team)} team={team} className="motion-safe:animate-[fade-in_700ms_ease-out]" />}
+        <div className="relative p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-bold">My teams</h2>
+            {team && <span className="label">{leagueOf(team.league).short}</span>}
+          </div>
+          <div className="flex h-60 flex-col gap-3">
+            <div className="min-h-0 flex-1">
+              {!now ? null : team ? (
+                <TeamSlide key={teamKey(team)} team={team} now={now} />
+              ) : teams.length ? (
+                <Empty title="Star a team to see it here" text="Your favourite teams show here, one at a time." />
+              ) : (
+                <Empty title="Follow your teams" text="Scores, next games and results for the teams you follow." />
+              )}
+            </div>
+            {/* The other favourites load (and watch live scores) in the background, so each slide is ready. */}
+            {now && favorites.filter((t) => t !== team).map((t) => <Prefetch key={teamKey(t)} team={t} now={now} />)}
+
+            <div className="-mx-2 flex items-center justify-between gap-2 border-t border-dashed border-line pt-2">
+              <button
+                type="button"
+                className={`${teams.length && !favorites.length ? "btn bg-bg/70 ml-2" : "btn-ghost px-2"} inline-flex min-h-11 items-center font-medium whitespace-nowrap`}
+                aria-haspopup="dialog"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openPanel(e.currentTarget, {});
+                }}
+              >
+                View teams
+              </button>
+              {favorites.length > 1 && (
+                <SlideDots label="Favourite teams" items={favorites.map((t) => t.name)} index={index} onPick={go} />
+              )}
+              {addButton(!teams.length)}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {now && (
+        <SlidePanel
+          open={open}
+          onClose={() => setOpen(false)}
+          title={panelTeam?.name ?? "My teams"}
+          back={panelTeam ? { label: "All teams", onClick: () => setOverview(null) } : undefined}
+          mainKey={panelTeam ? `team:${teamKey(panelTeam)}` : "list"}
+          closeLabel="Close my teams"
+          returnFocusRef={openerRef}
+          size="md"
+          sub={
+            adding
+              ? {
+                  key: addLeague ? `add:${addLeague}` : "add",
+                  title: addLeague ? `${leagueOf(addLeague).short} teams` : "Add team",
+                  content: <AddTeam league={addLeague} onLeague={setAddLeague} followed={followed} />,
+                }
+              : null
+          }
+          onBack={() => (addLeague ? setAddLeague(null) : setAdding(false))}
+        >
+          {panelTeam ? (
+            <TeamOverview
+              team={panelTeam}
+              now={now}
+              onFavorite={(f) => followed.setFavorite(teamKey(panelTeam), f)}
+              onUnfollow={() => unfollow(teamKey(panelTeam))}
+            />
+          ) : (
+            <TeamList
+              followed={followed}
+              onOpen={setOverview}
+              onAdd={(league) => {
+                setAdding(true);
+                setAddLeague(league ?? null);
+              }}
+              onUnfollow={unfollow}
+            />
+          )}
+        </SlidePanel>
+      )}
+
+      {removed && (
+        <Toast
+          id={teamKey(removed.team)}
+          message={`Unfollowed ${removed.team.name}`}
+          actionLabel="Undo"
+          onAction={() => {
+            followed.restore(removed.team, removed.index);
+            setRemoved(null);
+          }}
+          onDismiss={() => setRemoved(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function Empty({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="grid h-full content-center gap-1">
+      <p className="font-display text-2xl leading-tight font-bold">{title}</p>
+      <p className="text-sm text-muted">{text}</p>
+    </div>
+  );
+}
+
+function Prefetch({ team, now }: { team: FollowedTeam; now: Date }) {
+  useTeamGames(team, now);
+  return null;
+}
+
+const FADE = "motion-safe:animate-[slide-in_400ms_ease-out]";
+
+/** One favourite team: its name and logo, then the live score, the next game, or the last result. */
+function TeamSlide({ team, now }: { team: FollowedTeam; now: Date }) {
+  const { view, error, loading } = useTeamGames(team, now);
+  const sport = leagueOf(team.league).sport;
+  const { live, next, last } = view;
+  const result = last && outcome(last, team.id, sport);
+
+  return (
+    <div className={`flex h-full flex-col gap-3 ${FADE}`}>
+      <div className="flex min-w-0 items-center gap-3">
+        <TeamLogo logo={team.logo} logoDark={team.logoDark} abbr={team.abbr} size={48} />
+        <p className="min-w-0 flex-1 truncate font-display text-2xl leading-tight font-bold">{team.name}</p>
+        {live && <LiveBadge />}
+      </div>
+
+      <div className="grid min-h-0 flex-1 content-center gap-1.5">
+        {live ? (
+          <>
+            <LiveScore game={live} />
+            <p className="truncate text-sm font-medium tabular-nums">{liveStatus(live)}</p>
+          </>
+        ) : next ? (
+          <>
+            <p className="text-sm text-muted">{next.note ? `Next game · ${next.note}` : "Next game"}</p>
+            <Opponent game={next} teamId={team.id} size={28} className="text-xl font-bold" />
+            <p className="truncate text-sm font-medium tabular-nums">{gameWhen(next, now)}</p>
+            {venueAndTv(next) && <p className="truncate text-sm text-muted">{venueAndTv(next)}</p>}
+          </>
+        ) : last ? (
+          <>
+            <p className="text-sm text-muted">Last game · {gameDate(last, now)}</p>
+            <p className="flex min-w-0 items-center gap-2 text-xl font-bold">
+              {result && <OutcomeBadge outcome={result} />}
+              <span className="shrink-0 tabular-nums">{scoreLine(last, team.id)}</span>
+              <Opponent game={last} teamId={team.id} size={28} />
+            </p>
+            <p className="text-sm text-muted">No upcoming games scheduled.</p>
+          </>
+        ) : (
+          <p className="text-sm text-muted">{loading ? "Loading…" : error ? "Couldn't load games. It tries again in a minute." : "No games scheduled."}</p>
+        )}
+      </div>
     </div>
   );
 }

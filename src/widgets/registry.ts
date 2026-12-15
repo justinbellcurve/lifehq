@@ -14,5 +14,5 @@ export const widgets: WidgetDefinition[] = [
   { id: "checkin", title: "Today's check-in", size: "wide", onPhone: true, Component: CheckInWidget },
   { id: "weather", title: "Weather", size: "third", onPhone: true, bleed: true, Component: WeatherWidget },
   { id: "trip", title: "Trip", size: "half", onPhone: true, bleed: true, Component: TripWidget },
-  { id: "sports", title: "My teams", size: "half", onPhone: false, Component: SportsWidget },
+  { id: "sports", title: "My teams", size: "half", onPhone: false, bleed: true, Component: SportsWidget },
 ];

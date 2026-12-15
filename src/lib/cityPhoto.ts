@@ -66,11 +66,18 @@ const savedPhoto = (key: string) => current(readStored(KEY))?.cities[key];
 const inFlight = new Set<string>();
 const failed = new Set<string>();
 
-async function lookUp(place: Place, key: string) {
+/** What to look up: a city (+ country), or a venue in a city. */
+interface Lookup {
+  city: string;
+  country: string;
+  venue?: string;
+}
+
+async function lookUp(what: Lookup, key: string) {
   // City + country (from the airport or geocoding data), never the bare city name ("San José" is in several countries).
-  const params = new URLSearchParams({ city: place.name, country: place.country ?? place.region ?? "" });
+  const params = new URLSearchParams({ city: what.city, country: what.country, ...(what.venue && { venue: what.venue }) });
   const { photo } = (await (await authed(`/api/city-photo?${params}`)).json()) as { photo: CityPhoto | null };
-  if (!photo) throw new Error(`No photo for ${place.name}`);
+  if (!photo) throw new Error(`No photo for ${what.venue ?? what.city}`);
   if (savedPhoto(key)) return; // another view or device saved one meanwhile
   updateStored<CityPhotoStore>(KEY, (v) => {
     const store = current(v) ?? { version: VERSION, cities: {} };
@@ -84,12 +91,17 @@ async function lookUp(place: Place, key: string) {
  * time. null while loading, on failure, without a city, or when not signed in.
  */
 export function useCityPhotos(places: (Place | null | undefined)[]): (CityPhoto | null)[] {
+  return usePhotos(places.map((p) => (p ? { key: cityKey(p), lookup: { city: p.name, country: p.country ?? p.region ?? "" } } : null)));
+}
+
+/** Saved photos for lookups (same order), each looked up once and saved under its key. */
+function usePhotos(items: ({ key: string; lookup: Lookup } | null)[]): (CityPhoto | null)[] {
   const [stored] = useStored<CityPhotoStore>(KEY);
   const { auth, ready } = useSyncState();
   const store = current(stored);
-  const keys = places.map((p) => (p ? cityKey(p) : null));
-  const missing = places.filter((p, i): p is Place => !!p && !store?.cities[keys[i]!]);
-  const missingKey = missing.map(cityKey).join("|");
+  const keys = items.map((p) => p?.key ?? null);
+  const missing = items.filter((p): p is { key: string; lookup: Lookup } => !!p && !store?.cities[p.key]);
+  const missingKey = missing.map((m) => m.key).join("|");
 
   useEffect(() => {
     // Wait for the first pull: the cloud's copy decides what's saved (and a photo another device
@@ -101,12 +113,11 @@ export function useCityPhotos(places: (Place | null | undefined)[]): (CityPhoto 
     if (auth !== "signed-in") return; // lookups need the signed-in API
     let cancelled = false;
     (async () => {
-      for (const place of missing) {
-        const key = cityKey(place);
+      for (const { key, lookup } of missing) {
         if (cancelled) return;
         if (inFlight.has(key) || failed.has(key) || savedPhoto(key)) continue;
         inFlight.add(key);
-        await lookUp(place, key)
+        await lookUp(lookup, key)
           .catch((e) => {
             failed.add(key);
             console.warn("City photo lookup failed:", e);
@@ -125,3 +136,15 @@ export function useCityPhotos(places: (Place | null | undefined)[]): (CityPhoto 
 }
 
 export const useCityPhoto = (place: Place | null | undefined) => useCityPhotos([place])[0];
+
+/**
+ * A photo of a venue (a team's arena or stadium), saved with the city photos under "venue:…".
+ * The server tries "<venue> <city>" and falls back to the city's skyline.
+ */
+export function useVenuePhoto(venue: { name: string; city?: string; country?: string } | null | undefined): CityPhoto | null {
+  const item =
+    venue?.name && venue.city
+      ? { key: `venue:${venue.name}|${venue.city}`.toLowerCase(), lookup: { city: venue.city, country: venue.country ?? "", venue: venue.name } }
+      : null;
+  return usePhotos([item])[0];
+}

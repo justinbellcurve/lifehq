@@ -276,6 +276,12 @@ html:has(.slide-panel[open]) {
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Slide text swapping in (trip card slideshow). */
 @keyframes slide-in {
   from {
@@ -290,8 +296,9 @@ html:has(.slide-panel[open]) {
 .wx-scene {
   container-type: size;
 }
-/* Secondary text over a scene: closer to ink, so it stays readable on any sky. */
-.wx-on-scene {
+/* Secondary text over a scene (weather sky, team colours): closer to ink, so it stays readable. */
+.wx-on-scene,
+.on-team {
   --muted: color-mix(in oklab, var(--ink) 80%, var(--bg));
 }
 @keyframes wx-drift {

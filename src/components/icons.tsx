@@ -78,3 +78,11 @@ export const CopyIcon = make(
 );
 export const UploadIcon = make(<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 15v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V15" />);
 export const SignOutIcon = make(<path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M14.5 16.5 19 12l-4.5-4.5M19 12H9.5" />);
+/** Outline star; pass fill="currentColor" for a filled (on) star. */
+export const StarIcon = make(<path d="m12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9Z" />);
+export const SearchIcon = make(
+  <>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4 4" />
+  </>,
+);
