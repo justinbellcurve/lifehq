@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { ExternalIcon, MessageIcon, PencilIcon, PhoneIcon } from "@/components/icons";
+import { unmatchedAirports } from "@/lib/airports";
 import { datePart, formatDay, localTime, stopTitle, telHref, whatsappHref, type Stop } from "@/lib/trips";
 import { StopIcon } from "./StopIcon";
 
@@ -42,8 +43,15 @@ function FlightDetails({ stop: s }: { stop: Stop }) {
   const nextDay = s.end && datePart(s.end) !== datePart(s.start) ? ` (${formatDay(datePart(s.end))})` : "";
   const depart = [localTime(s.start, s.fromPlace, s.startOffset), s.from, s.fromTerminal].filter(Boolean).join(" · ");
   const arrive = s.end && [localTime(s.end, s.place, s.endOffset) + nextDay, s.to, s.toTerminal].filter(Boolean).join(" · ");
+  const unmatched = unmatchedAirports(s);
+  const fix = [unmatched.from && (s.from || "departure"), unmatched.to && (s.to || "arrival")].filter(Boolean);
   return (
     <>
+      {fix.length > 0 && (
+        <p className="text-sm font-medium text-warn">
+          Unknown airport ({fix.join(", ")}). Edit to choose it.
+        </p>
+      )}
       {meta && <p className="text-sm text-muted">{meta}</p>}
       {(depart || arrive) && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">

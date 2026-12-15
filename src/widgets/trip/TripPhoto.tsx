@@ -2,41 +2,61 @@
 
 import { useState } from "react";
 import { CityPhotoImage } from "@/components/CityPhotoImage";
-import { ShuffleIcon } from "@/components/icons";
 import { PhotoCredit } from "@/components/PhotoCredit";
-import { useCityPhoto } from "@/lib/cityPhoto";
-import { destinationPlace, type Trip } from "@/lib/trips";
+import { SlideDots } from "@/components/SlideDots";
+import { cityKey, useCityPhotos, type CityPhoto } from "@/lib/cityPhoto";
+import { useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
+import { HOME, citySegments, currentSegment, destinationPlace, shortRange, type Trip } from "@/lib/trips";
 
-/** Header image for a trip's itinerary: the same city photo as the card, with credit and Shuffle. */
+/**
+ * Header image for a trip's itinerary: each city's photo (as on the card) with its name, dates and
+ * credit. A trip through several cities cycles through them every 5 s, with dots to jump.
+ */
 export function TripPhoto({ trip, today }: { trip: Trip; today: string }) {
-  const place = destinationPlace(trip, today);
-  const { photo, shuffle } = useCityPhoto(place);
-  const [failed, setFailed] = useState<string | null>(null);
-  if (!photo || failed === photo.id) return null;
+  const segments = citySegments(trip, HOME);
+  const multi = segments.length > 1;
+  const places = multi ? segments.map((g) => g.place) : [destinationPlace(trip, today)];
+  const photos = useCityPhotos(places);
+  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+
+  const pause = useSlideshowPause();
+  const key = `${trip.id}:${places.map((p) => (p ? cityKey(p) : "")).join("|")}`;
+  const [index, go] = useSlideshow(key, places.length, multi ? currentSegment(segments, today) : 0, pause.paused);
+
+  const place = places[index];
+  const photo = photos[index];
+  const layers = [...new Map(photos.filter((p): p is CityPhoto => !!p).map((p) => [p.id, p])).values()];
+  // Nothing to show until a photo has loaded (a city-less or photo-less trip has no header).
+  if (!layers.some((p) => loaded[p.id] !== false) || !place) return null;
+  const segment = multi ? segments[index] : null;
 
   return (
-    <figure className="theme-dark relative aspect-[16/9] overflow-hidden rounded-xl bg-sunk text-ink" data-theme="dark">
-      <CityPhotoImage
-        key={photo.id}
-        photo={photo}
-        widths={[640, 960]}
-        sizes="(min-width: 40rem) 420px, 100vw"
-        onReady={(ok) => setFailed(ok ? null : photo.id)}
-        className="absolute inset-0 size-full"
-      />
+    <figure
+      className="theme-dark relative aspect-[16/9] overflow-hidden rounded-xl bg-sunk text-ink"
+      data-theme="dark"
+      {...pause.handlers}
+    >
+      {layers.map((p) => (
+        <CityPhotoImage
+          key={p.id}
+          photo={p}
+          widths={[640, 960]}
+          sizes="(min-width: 40rem) 420px, 100vw"
+          visible={p.id === photo?.id}
+          onReady={(ok) => setLoaded((m) => ({ ...m, [p.id]: ok }))}
+          className="absolute inset-0 size-full"
+        />
+      ))}
       <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(6_17_16/0.35),transparent_35%,transparent_45%,rgb(6_17_16/0.88))]" aria-hidden="true" />
-      {shuffle && (
-        <button
-          type="button"
-          className="absolute top-2 right-2 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-black/45 px-3 text-sm font-medium text-white backdrop-blur-sm hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          onClick={shuffle}
-        >
-          <ShuffleIcon width={16} height={16} /> Shuffle photo
-        </button>
-      )}
-      <figcaption className="absolute inset-x-0 bottom-0 grid gap-0.5 p-3">
-        {place && <span className="font-display text-lg font-bold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]">{place.name}</span>}
-        <PhotoCredit photo={photo} />
+      <figcaption className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3">
+        <span key={index} className="grid min-w-0 gap-0.5 motion-safe:animate-[slide-in_400ms_ease-out]">
+          <span className="font-display text-lg font-bold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]">
+            {place.name}
+            {segment && <span className="text-sm font-medium text-white/85"> · {shortRange(segment.start, segment.end)}</span>}
+          </span>
+          {photo && loaded[photo.id] && <PhotoCredit photo={photo} />}
+        </span>
+        {multi && <SlideDots label="Cities on this trip" items={places.map((p) => p?.name ?? "")} index={index} onPick={go} />}
       </figcaption>
     </figure>
   );

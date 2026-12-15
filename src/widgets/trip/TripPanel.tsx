@@ -11,6 +11,7 @@ import { TripList } from "./TripList";
 import { TripPhoto } from "./TripPhoto";
 import { ImportTrip } from "./ImportTrip";
 import { StopForm } from "./StopForm";
+import { lastArrival } from "@/lib/airports";
 import { TripForm } from "./TripForm";
 import { StopRow } from "./StopRow";
 
@@ -143,6 +144,7 @@ export function TripPanel({ open, onClose, returnFocusRef, tripId, onTripId, sub
         <StopForm
           key={stop?.id ?? "new"}
           stop={stop}
+          prevArrival={stop ? undefined : lastArrival(trip)}
           onSave={(s) => {
             saveStop(trip.id, s);
             back();

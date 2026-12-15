@@ -271,3 +271,10 @@ html:has(.slide-panel[open]) {
     translate: 0 0.5rem;
   }
 }
+
+/* Slide text swapping in (trip card slideshow). */
+@keyframes slide-in {
+  from {
+    opacity: 0;
+  }
+}

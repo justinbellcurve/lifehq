@@ -1,5 +1,6 @@
 "use client";
 
+import { config } from "@/config";
 import { useMemo } from "react";
 import { useStored } from "./store";
 import { daysBetween } from "./useNow";
@@ -21,6 +22,9 @@ export interface Place {
   latitude: number;
   longitude: number;
   timezone?: string;
+  /** Set when the place came from the airport picker: its IATA code and airport name. */
+  iata?: string;
+  airport?: string;
 }
 
 export interface Contact {
@@ -246,6 +250,65 @@ export function destinationPlace(trip: Trip, today: string): Place | null {
     if (here) return here;
   }
   return sortStops(trip.stops).find((s) => s.place)?.place ?? null;
+}
+
+export interface CitySegment {
+  place: Place;
+  /** First and last day in this city (YYYY-MM-DD): arrival to the day of the next leg out. */
+  start: string;
+  end: string;
+  /** The flight into this city, if any. */
+  flight?: Stop;
+}
+
+/**
+ * The trip as a run of cities in order (a flight belongs to the city it lands in). Consecutive stops
+ * in the same city merge; cities that are `home` (e.g. the flight back) are left out.
+ */
+export function citySegments(trip: Trip, home?: Place): CitySegment[] {
+  const segments: CitySegment[] = [];
+  for (const s of sortStops(trip.stops)) {
+    if (!s.place || !s.start) continue;
+    const last = segments.at(-1);
+    if (last && samePlace(last.place, s.place)) {
+      if (lastDay(s) > last.end) last.end = lastDay(s);
+      if (s.type === "flight" && !last.flight) last.flight = s;
+      continue;
+    }
+    if (last && datePart(s.start) > last.end) last.end = datePart(s.start); // there until the next leg leaves
+    segments.push({ place: s.place, start: datePart(s.start), end: lastDay(s), ...(s.type === "flight" && { flight: s }) });
+  }
+  return home ? segments.filter((g) => !samePlace(g.place, home)) : segments;
+}
+
+/** The segment to show first: where the trip is today, else the next one, else the first. */
+export function currentSegment(segments: CitySegment[], today: string): number {
+  const here = segments.findLastIndex((g) => g.start <= today && today <= g.end);
+  if (here >= 0) return here;
+  const next = segments.findIndex((g) => g.start > today);
+  return next >= 0 ? next : 0;
+}
+
+/** Home (config), left out of a trip's cities: the flight back isn't a destination. */
+export const HOME: Place = { name: config.home.city, latitude: config.home.latitude, longitude: config.home.longitude };
+
+/** Trips happening now or coming up, soonest first. */
+export function activeTrips(trips: Trip[], today: string): Trip[] {
+  return tripSections(trips, today)
+    .filter((s) => s.id === "now" || s.id === "upcoming")
+    .flatMap((s) => s.trips);
+}
+
+/** A trip's headline city: where it is today, else the next city, else its first place. */
+export function mainPlace(trip: Trip, today: string): Place | null {
+  const segments = citySegments(trip, HOME);
+  return segments.length ? segments[currentSegment(segments, today)].place : destinationPlace(trip, today);
+}
+
+/** "Dec 12 – Dec 14" (no weekdays). */
+export function shortRange(start: string, end: string) {
+  const day = (k: string) => formatDay(k, { weekday: undefined });
+  return start === end ? day(start) : `${day(start)} – ${day(end)}`;
 }
 
 /** The next stop after today that's in a different city. */

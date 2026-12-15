@@ -6,9 +6,9 @@ import { accessToken } from "./sync";
 import { placeLabel, type Place } from "./trips";
 
 /*
- * Destination photos from Unsplash, one per city, saved in synced storage under "cityPhotos"
- * so each city is looked up once across all devices. The API key stays on the server
- * (/api/city-photo); the browser only ever sees photo URLs, which are hotlinked from Unsplash.
+ * Destination photos from Unsplash, one per city, saved in synced storage under "cityPhotos" so each
+ * city is looked up once across all devices. The server picks the photo (/api/city-photo); the API
+ * key never reaches the browser and images are hotlinked from Unsplash. Photos can't be changed.
  */
 
 export interface CityPhoto {
@@ -24,13 +24,12 @@ export interface CityPhoto {
   downloadLocation: string;
 }
 
-interface CityPhotoEntry {
-  photo: CityPhoto;
-  /** The search results, so Shuffle doesn't need another search. */
-  options: CityPhoto[];
+/** Bump VERSION to clear every saved photo once (e.g. after changing how photos are chosen). */
+const VERSION = 3;
+interface CityPhotoStore {
+  version: number;
+  cities: Record<string, CityPhoto>;
 }
-
-type CityPhotos = Record<string, CityPhotoEntry>;
 
 const KEY = "cityPhotos";
 export const cityKey = (p: Place) => placeLabel(p).toLowerCase();
@@ -40,6 +39,9 @@ export const withUtm = (url: string) => `${url}${url.includes("?") ? "&" : "?"}u
 
 /** A sized image URL (Unsplash's imgix parameters on urls.raw). */
 export const photoSrc = (p: CityPhoto, width: number) => `${p.imageUrl}&w=${width}&q=70&auto=format&fit=crop`;
+
+const current = (v: unknown): CityPhotoStore | null =>
+  v && typeof v === "object" && (v as CityPhotoStore).version === VERSION ? (v as CityPhotoStore) : null;
 
 async function authed(path: string, init?: RequestInit) {
   const token = await accessToken();
@@ -58,54 +60,68 @@ function trackDownload(photo: CityPhoto) {
   }).catch((e) => console.warn("Unsplash download tracking failed:", e));
 }
 
-function choose(key: string, entry: CityPhotoEntry) {
-  updateStored<CityPhotos>(KEY, (all) => ({ ...all, [key]: entry }));
-  trackDownload(entry.photo);
-}
-
-const readEntry = (key: string) => readStored<CityPhotos>(KEY)?.[key];
+const savedPhoto = (key: string) => current(readStored(KEY))?.cities[key];
 
 // Lookups in flight or failed this session (so a failing city isn't retried on every render).
 const inFlight = new Set<string>();
 const failed = new Set<string>();
 
 async function lookUp(place: Place, key: string) {
-  const params = new URLSearchParams({ city: place.name, country: place.country ?? "" });
-  const { photos } = (await (await authed(`/api/city-photo?${params}`)).json()) as { photos: CityPhoto[] };
-  if (!photos.length) throw new Error(`No photos for ${place.name}`);
-  if (readEntry(key)) return; // another view or device saved one meanwhile
-  choose(key, { photo: photos[0], options: photos.slice(0, 10) });
+  // City + country (from the airport or geocoding data), never the bare city name ("San José" is in several countries).
+  const params = new URLSearchParams({ city: place.name, country: place.country ?? place.region ?? "" });
+  const { photo } = (await (await authed(`/api/city-photo?${params}`)).json()) as { photo: CityPhoto | null };
+  if (!photo) throw new Error(`No photo for ${place.name}`);
+  if (savedPhoto(key)) return; // another view or device saved one meanwhile
+  updateStored<CityPhotoStore>(KEY, (v) => {
+    const store = current(v) ?? { version: VERSION, cities: {} };
+    return { ...store, cities: { ...store.cities, [key]: photo } };
+  });
+  trackDownload(photo);
 }
 
 /**
- * The saved photo for a city, looked up the first time it's needed. null while loading, on
- * failure, without a city, or when not signed in (the card then keeps its flight-arc art).
+ * The saved photo for each city (same order), looked up the first time it's needed, one city at a
+ * time. null while loading, on failure, without a city, or when not signed in.
  */
-export function useCityPhoto(place: Place | null | undefined) {
-  const [photos] = useStored<CityPhotos>(KEY);
+export function useCityPhotos(places: (Place | null | undefined)[]): (CityPhoto | null)[] {
+  const [stored] = useStored<CityPhotoStore>(KEY);
   const { auth, ready } = useSyncState();
-  const key = place ? cityKey(place) : null;
-  const entry = key ? photos?.[key] : undefined;
+  const store = current(stored);
+  const keys = places.map((p) => (p ? cityKey(p) : null));
+  const missing = places.filter((p, i): p is Place => !!p && !store?.cities[keys[i]!]);
+  const missingKey = missing.map(cityKey).join("|");
 
   useEffect(() => {
-    // Wait for the first pull so a photo another device already chose is used, not looked up again.
-    if (!place || !key || entry || auth !== "signed-in" || !ready) return;
-    if (inFlight.has(key) || failed.has(key) || readEntry(key)) return;
-    inFlight.add(key);
-    lookUp(place, key)
-      .catch((e) => {
-        failed.add(key);
-        console.warn("City photo lookup failed:", e);
-      })
-      .finally(() => inFlight.delete(key));
-    // place is identified by key
+    // Wait for the first pull: the cloud's copy decides what's saved (and a photo another device
+    // saved is used, not looked up again).
+    if (!ready) return;
+    // One-time reset: photos saved under an older version are cleared, then looked up again.
+    const latest = readStored<CityPhotoStore>(KEY);
+    if (latest && !current(latest)) updateStored<CityPhotoStore>(KEY, () => ({ version: VERSION, cities: {} }));
+    if (auth !== "signed-in") return; // lookups need the signed-in API
+    let cancelled = false;
+    (async () => {
+      for (const place of missing) {
+        const key = cityKey(place);
+        if (cancelled) return;
+        if (inFlight.has(key) || failed.has(key) || savedPhoto(key)) continue;
+        inFlight.add(key);
+        await lookUp(place, key)
+          .catch((e) => {
+            failed.add(key);
+            console.warn("City photo lookup failed:", e);
+          })
+          .finally(() => inFlight.delete(key));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // `missing` is identified by missingKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, entry, auth, ready]);
+  }, [missingKey, auth, ready]);
 
-  const others = entry ? entry.options.filter((o) => o.id !== entry.photo.id) : [];
-  return {
-    photo: entry?.photo ?? null,
-    /** Another of the saved search results, chosen at random and saved. */
-    shuffle: others.length && key ? () => choose(key, { ...entry!, photo: others[Math.floor(Math.random() * others.length)] }) : null,
-  };
+  return keys.map((k) => (k && store?.cities[k]) || null);
 }
+
+export const useCityPhoto = (place: Place | null | undefined) => useCityPhotos([place])[0];

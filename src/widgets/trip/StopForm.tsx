@@ -1,9 +1,11 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { AirportField } from "@/components/AirportField";
 import { CityField } from "@/components/CityField";
 import { DateTimeField } from "@/components/DateTimeField";
 import { CloseIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { airportPlace, loadAirports, nearestAirport, unmatchedAirports, useHomeAirport } from "@/lib/airports";
 import { datePart, newId, timePart, type Contact, type Place, type Stop, type StopType } from "@/lib/trips";
 import { STOP_TYPES } from "./stopTypes";
 
@@ -14,23 +16,34 @@ const LABELS: Record<StopType, { start: string; end: string; title: string }> = 
 };
 
 const join = (date: string, time: string) => (date ? (time ? `${date}T${time}` : date) : "");
-const code = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3);
 
 interface Props {
   stop?: Stop;
+  /** New stops: the trip's last arrival airport, the default From. */
+  prevArrival?: Place | null;
   onSave: (stop: Stop) => void;
   onDelete?: () => void;
 }
 
 /** Add or edit one stop. Mounted fresh per stop (keyed by the caller). New stops start on Flight. */
-export function StopForm({ stop, onSave, onDelete }: Props) {
+export function StopForm({ stop, prevArrival, onSave, onDelete }: Props) {
   const id = useId();
+  const [homeAirport] = useHomeAirport();
   const [type, setType] = useState<StopType>(stop?.type ?? "flight");
   const [title, setTitle] = useState(stop?.title ?? "");
-  const [from, setFrom] = useState(stop?.from ?? "");
-  const [to, setTo] = useState(stop?.to ?? "");
-  const [fromPlace, setFromPlace] = useState<Place | null>(stop?.fromPlace ?? null);
-  const [place, setPlace] = useState<Place | null>(stop?.place ?? null);
+  // Flights: each side is a chosen airport, or (old/imported data the app couldn't match) the saved
+  // code + city, kept as-is until the field is edited.
+  const unmatched = stop ? unmatchedAirports(stop) : { from: false, to: false };
+  const wasFlight = stop?.type === "flight";
+  const [fromAirport, setFromAirport] = useState<Place | null>(() =>
+    stop ? (wasFlight && !unmatched.from ? (stop.fromPlace ?? null) : null) : (prevArrival ?? homeAirport ?? null),
+  );
+  const [toAirport, setToAirport] = useState<Place | null>(wasFlight && !unmatched.to ? (stop?.place ?? null) : null);
+  const [fromQuery, setFromQuery] = useState(unmatched.from ? (stop?.from ?? "") : "");
+  const [toQuery, setToQuery] = useState(unmatched.to ? (stop?.to ?? "") : "");
+  const [keepFrom, setKeepFrom] = useState(unmatched.from);
+  const [keepTo, setKeepTo] = useState(unmatched.to);
+  const [place, setPlace] = useState<Place | null>(stop && !wasFlight ? stop.place : null);
   const [startDate, setStartDate] = useState(datePart(stop?.start ?? ""));
   const [startTime, setStartTime] = useState(timePart(stop?.start ?? ""));
   const [endDate, setEndDate] = useState(datePart(stop?.end ?? ""));
@@ -49,14 +62,55 @@ export function StopForm({ stop, onSave, onDelete }: Props) {
   const flight = type === "flight";
   const labels = LABELS[type];
 
+  // From: "Use my location" picks the nearest airport. Only a tap asks for permission; if it was
+  // already granted, a new trip's first flight starts from the nearest airport without asking.
+  const fromTouched = useRef(false);
+  const [locating, setLocating] = useState<"busy" | "denied" | "failed" | null>(null);
+  function locate(manual: boolean) {
+    if (!("geolocation" in navigator)) return manual && setLocating("failed");
+    if (manual) setLocating("busy");
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        try {
+          const a = nearestAirport(await loadAirports(), coords.latitude, coords.longitude);
+          if (a && (manual || !fromTouched.current)) {
+            setFromAirport(airportPlace(a));
+            setFromQuery("");
+            setKeepFrom(false);
+          }
+          setLocating(null);
+        } catch {
+          if (manual) setLocating("failed");
+        }
+      },
+      (e) => manual && setLocating(e.code === e.PERMISSION_DENIED ? "denied" : "failed"),
+      // A tap wants where you are now; the automatic default can use a recent fix.
+      { maximumAge: manual ? 0 : 30 * 60_000, timeout: 15_000 },
+    );
+  }
+  const firstFlight = !stop && !prevArrival;
+  useEffect(() => {
+    if (!firstFlight) return;
+    navigator.permissions
+      ?.query({ name: "geolocation" })
+      .then((p) => p.state === "granted" && locate(false))
+      .catch(() => {});
+    // Once, when the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function submit(e: FormEvent) {
     e.preventDefault();
     const start = join(startDate, startTime);
     // A flight's arrival time defaults to the departure day.
     const end = join(endDate || (flight && endTime ? startDate : ""), endTime);
-    if (!title.trim() && !(flight && (from || to))) return setError(flight ? "Add airport codes or a title." : "Add a title.");
+    // Typed text that isn't a chosen airport can't be saved as one.
+    if (flight && !fromAirport && !keepFrom && fromQuery.trim()) return setError("Choose the From airport from the list.");
+    if (flight && !toAirport && !keepTo && toQuery.trim()) return setError("Choose the To airport from the list.");
+    const fromSide = fromAirport ? { code: fromAirport.iata, place: fromAirport } : keepFrom ? { code: stop?.from, place: stop?.fromPlace } : null;
+    const toSide = toAirport ? { code: toAirport.iata, place: toAirport } : keepTo ? { code: stop?.to, place: stop?.place } : null;
+    if (!title.trim() && !(flight && (fromSide || toSide))) return setError(flight ? "Choose the airports or add a title." : "Add a title.");
     if ((startTime && !startDate) || (endTime && !endDate && !flight)) return setError("Add a date for each time.");
-    if (flight && ((from && from.length !== 3) || (to && to.length !== 3))) return setError("Airport codes have 3 letters.");
     if (end && start && end < start) return setError(`${labels.end} can't be before ${labels.start.toLowerCase()}.`);
     if (flight && trackerUrl.trim() && !/^https:\/\/\S+$/.test(trackerUrl.trim())) return setError("The tracking link must start with https://.");
     const people = contacts.map((c) => ({ ...c, name: c.name.trim(), phone: c.phone.trim(), note: c.note?.trim() || undefined }));
@@ -72,12 +126,12 @@ export function StopForm({ stop, onSave, onDelete }: Props) {
       startOffset: start.length > 10 ? stop?.startOffset : undefined,
       endOffset: end.length > 10 ? stop?.endOffset : undefined,
       notes: opt(notes),
-      place,
+      place: flight ? (toSide?.place ?? null) : place,
       ...(flight
         ? {
-            from,
-            to,
-            fromPlace,
+            from: fromSide?.code ?? "",
+            to: toSide?.code ?? "",
+            fromPlace: fromSide?.place ?? null,
             flightNumber: opt(flightNumber),
             airline: opt(airline),
             fromTerminal: opt(fromTerminal),
@@ -105,30 +159,61 @@ export function StopForm({ stop, onSave, onDelete }: Props) {
       </fieldset>
 
       {flight && (
-        <div className="grid grid-cols-[5.5rem_1fr] items-start gap-x-2 gap-y-3">
-          <Field id={`${id}-from`} label="From">
-            <input
-              id={`${id}-from`}
-              className="field font-mono uppercase"
-              placeholder="YYZ"
-              inputMode="text"
-              autoCapitalize="characters"
-              value={from}
-              onChange={(e) => setFrom(code(e.target.value))}
-            />
-          </Field>
-          <CityField label="Departure city" value={fromPlace} onChange={setFromPlace} />
-          <Field id={`${id}-to`} label="To">
-            <input
-              id={`${id}-to`}
-              className="field font-mono uppercase"
-              placeholder="SJO"
-              autoCapitalize="characters"
-              value={to}
-              onChange={(e) => setTo(code(e.target.value))}
-            />
-          </Field>
-          <CityField label="Arrival city" value={place} onChange={setPlace} hint="Used for the weather." />
+        <div className="grid gap-3">
+          <AirportField
+            label="From"
+            value={fromAirport}
+            onChange={(a) => {
+              fromTouched.current = true;
+              setFromAirport(a);
+              setKeepFrom(false);
+            }}
+            query={fromQuery}
+            onQuery={(q) => {
+              fromTouched.current = true;
+              setFromQuery(q);
+              setKeepFrom(false);
+            }}
+            warning={keepFrom && <Unmatched code={stop?.from} />}
+          >
+            <div className="flex flex-wrap items-center gap-x-3">
+              <button
+                type="button"
+                className="btn-ghost -ml-2 inline-flex min-h-11 items-center px-2 text-sm font-medium"
+                disabled={locating === "busy"}
+                onClick={() => {
+                  fromTouched.current = true;
+                  locate(true);
+                }}
+              >
+                Use my location
+              </button>
+              <span className="text-sm text-muted" aria-live="polite">
+                {locating === "busy"
+                  ? "Finding the nearest airport…"
+                  : locating === "denied"
+                    ? "Location is off for this site."
+                    : locating === "failed"
+                      ? "Couldn't get your location."
+                      : ""}
+              </span>
+            </div>
+          </AirportField>
+          <AirportField
+            label="To"
+            value={toAirport}
+            onChange={(a) => {
+              setToAirport(a);
+              setKeepTo(false);
+            }}
+            query={toQuery}
+            onQuery={(q) => {
+              setToQuery(q);
+              setKeepTo(false);
+            }}
+            warning={keepTo && <Unmatched code={stop?.to} />}
+            hint="Its city is used for the weather and photo."
+          />
         </div>
       )}
 
@@ -229,6 +314,15 @@ export function StopForm({ stop, onSave, onDelete }: Props) {
           ))}
       </div>
     </form>
+  );
+}
+
+/** A saved code the airport list doesn't know: kept until fixed. */
+function Unmatched({ code }: { code?: string }) {
+  return (
+    <>
+      {code ? <>&ldquo;{code}&rdquo; isn&apos;t a known airport.</> : "No airport chosen."} Choose one to fix it.
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 import { requireUser, unauthorized } from "@/lib/server/auth";
-import { searchCity, unsplashConfigured } from "@/lib/server/unsplash";
+import { findCityPhoto, unsplashConfigured } from "@/lib/server/unsplash";
 
-/** GET /api/city-photo?city=Panama%20City&country=Panama → { photos: CityPhoto[] } (signed in only). */
+/** GET /api/city-photo?city=Panama%20City&country=Panama → { photo: CityPhoto | null } (signed in only). */
 export async function GET(request: Request) {
   if (!(await requireUser(request))) return unauthorized();
   if (!unsplashConfigured()) return Response.json({ error: "Photos aren't set up." }, { status: 503 });
@@ -14,8 +14,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const photos = await searchCity(city, country);
-    return Response.json({ photos }, { headers: { "Cache-Control": "private, no-store" } });
+    const photo = await findCityPhoto(city, country);
+    return Response.json({ photo }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     console.error(e);
     return Response.json({ error: "Couldn't reach Unsplash." }, { status: 502 });
