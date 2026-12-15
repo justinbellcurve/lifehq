@@ -59,7 +59,34 @@ export interface Stop {
   flightNumber?: string;
   airline?: string;
   trackerUrl?: string;
+  /** Imported flights (Flighty): the source's flight id, also the stop id, so re-imports update in place. */
+  externalId?: string;
+  fromGate?: string;
+  toGate?: string;
+  /** Actual gate departure / arrival (local wall time, same zones as start / end). */
+  actualStart?: string;
+  actualEnd?: string;
+  aircraft?: string;
+  tail?: string;
+  seat?: string;
+  cabin?: string;
+  /** Booking reference. Private: hidden until revealed, never exported unless chosen. */
+  pnr?: string;
 }
+
+/** Flight fields that only come from imports; the stop form keeps them as they are. */
+export const IMPORTED_FLIGHT_FIELDS = [
+  "externalId",
+  "fromGate",
+  "toGate",
+  "actualStart",
+  "actualEnd",
+  "aircraft",
+  "tail",
+  "seat",
+  "cabin",
+  "pnr",
+] as const satisfies readonly (keyof Stop)[];
 
 export interface Trip {
   id: string;
@@ -261,24 +288,44 @@ export interface CitySegment {
   flight?: Stop;
 }
 
+/** Shorter than this between landing and the next flight out of the same city = a connection. */
+const CONNECTION_MS = 12 * 3_600_000;
+
+/** A flight whose city is only a connection: the next stop is a flight out of there within 12 hours. */
+export function isConnection(flight: Stop, next: Stop | undefined): boolean {
+  if (flight.type !== "flight" || next?.type !== "flight" || !flight.place || !next.fromPlace || !next.start) return false;
+  if (!samePlace(flight.place, next.fromPlace)) return false;
+  const landed = instant(flight.end || flight.start, flight.end ? flight.endOffset : flight.startOffset);
+  const leaves = instant(next.start, next.startOffset);
+  return leaves >= landed - 3_600_000 && leaves - landed < CONNECTION_MS;
+}
+
 /**
  * The trip as a run of cities in order (a flight belongs to the city it lands in). Consecutive stops
- * in the same city merge; cities that are `home` (e.g. the flight back) are left out.
+ * in the same city merge. Left out: connections, `home` (e.g. the flight back), and a return to the
+ * city the trip started from.
  */
 export function citySegments(trip: Trip, home?: Place): CitySegment[] {
   const segments: CitySegment[] = [];
-  for (const s of sortStops(trip.stops)) {
-    if (!s.place || !s.start) continue;
+  const stops = sortStops(trip.stops).filter((s) => s.place && s.start);
+  stops.forEach((s, i) => {
+    const place = s.place!;
     const last = segments.at(-1);
-    if (last && samePlace(last.place, s.place)) {
+    if (last && samePlace(last.place, place)) {
       if (lastDay(s) > last.end) last.end = lastDay(s);
       if (s.type === "flight" && !last.flight) last.flight = s;
-      continue;
+      return;
     }
     if (last && datePart(s.start) > last.end) last.end = datePart(s.start); // there until the next leg leaves
-    segments.push({ place: s.place, start: datePart(s.start), end: lastDay(s), ...(s.type === "flight" && { flight: s }) });
-  }
-  return home ? segments.filter((g) => !samePlace(g.place, home)) : segments;
+    if (isConnection(s, stops[i + 1])) return;
+    // A flight's city starts the day it lands (an overnight flight arrives the next day).
+    const arrive = s.type === "flight" ? lastDay(s) : datePart(s.start);
+    segments.push({ place, start: arrive, end: lastDay(s), ...(s.type === "flight" && { flight: s }) });
+  });
+  const origin = stops[0]?.type === "flight" ? stops[0].fromPlace : null;
+  return segments.filter(
+    (g, i) => !(home && samePlace(g.place, home)) && !(origin && i === segments.length - 1 && i > 0 && samePlace(g.place, origin)),
+  );
 }
 
 /** The segment to show first: where the trip is today, else the next one, else the first. */

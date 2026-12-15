@@ -1,5 +1,6 @@
-// Builds src/data/airports.json from OurAirports (public domain: https://ourairports.com/data/).
-// Keeps airports with an IATA code and scheduled service (large + medium), large ones first.
+// Builds src/data/airports.json from OurAirports (public domain: https://ourairports.com/data/), with IANA time
+// zones from mwgg/Airports (MIT: https://github.com/mwgg/Airports). Keeps airports with an IATA code and
+// scheduled service (large + medium), large ones first. Row: [iata, name, city, country, lat, lon, large, tz].
 // Run: node scripts/build-airports.mjs
 import { writeFileSync } from "node:fs";
 
@@ -44,7 +45,23 @@ function parseCsv(text) {
 }
 
 const get = async (file) => parseCsv(await (await fetch(`${SOURCE}/${file}`)).text());
-const [airports, countries] = await Promise.all([get("airports.csv"), get("countries.csv")]);
+const [airports, countries, zones] = await Promise.all([
+  get("airports.csv"),
+  get("countries.csv"),
+  fetch("https://raw.githubusercontent.com/mwgg/Airports/master/airports.json").then((r) => r.json()),
+]);
+const withTz = Object.values(zones).filter((z) => z.tz);
+const tzByIcao = new Map(withTz.map((z) => [z.icao, z.tz]));
+const tzByIata = new Map(withTz.filter((z) => z.iata).map((z) => [z.iata, z.tz]));
+// Not in mwgg: the nearest airport that has a zone (same region in practice).
+const nearestTz = (lat, lon) => {
+  let best, bestD = Infinity;
+  for (const z of withTz) {
+    const d = (z.lat - lat) ** 2 + ((z.lon - lon) * Math.cos((lat * Math.PI) / 180)) ** 2;
+    if (d < bestD) [best, bestD] = [z.tz, d];
+  }
+  return best;
+};
 const countryName = Object.fromEntries(countries.map((c) => [c.code, c.name]));
 
 // "Toronto Pearson International Airport" → "Toronto Pearson"
@@ -65,6 +82,7 @@ const rows = airports
     Math.round(Number(a.latitude_deg) * 1000) / 1000,
     Math.round(Number(a.longitude_deg) * 1000) / 1000,
     a.type === "large_airport" ? 1 : 0,
+    tzByIcao.get(a.icao_code || a.ident) ?? tzByIata.get(a.iata_code) ?? nearestTz(Number(a.latitude_deg), Number(a.longitude_deg)),
   ]);
 
 const out = new URL("../src/data/airports.json", import.meta.url);

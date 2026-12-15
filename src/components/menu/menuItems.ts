@@ -22,6 +22,6 @@ export type MenuItem = {
  */
 export const menuItems: MenuItem[] = [
   { id: "theme", label: "Theme", Icon: ContrastIcon, Value: ThemeValue, Panel: ThemeSettings },
-  { id: "home-airport", label: "Home airport", Icon: PlaneIcon, Value: HomeAirportValue, Panel: HomeAirportSettings },
+  { id: "home-airport", label: "Home airports", Icon: PlaneIcon, Value: HomeAirportValue, Panel: HomeAirportSettings },
   { id: "account", label: "Sign out", Icon: SignOutIcon, Panel: AccountPanel, signedInOnly: true },
 ];

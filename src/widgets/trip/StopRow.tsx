@@ -1,9 +1,9 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { ExternalIcon, MessageIcon, PencilIcon, PhoneIcon } from "@/components/icons";
 import { unmatchedAirports } from "@/lib/airports";
-import { datePart, formatDay, localTime, stopTitle, telHref, whatsappHref, type Stop } from "@/lib/trips";
+import { datePart, formatDay, formatTime, localTime, timePart, stopTitle, telHref, whatsappHref, type Stop } from "@/lib/trips";
 import { StopIcon } from "./StopIcon";
 
 const ICON_TONE = {
@@ -38,11 +38,24 @@ export function StopRow({ stop, onEdit }: { stop: Stop; onEdit: () => void }) {
   );
 }
 
+/** "1" → "Terminal 1"; "Terminal 3" stays. */
+const terminal = (t?: string) => t && (/^term/i.test(t) ? t : `Terminal ${t}`);
+
 function FlightDetails({ stop: s }: { stop: Stop }) {
   const meta = [s.flightNumber, s.airline].filter(Boolean).join(" · ");
+  const craft = [s.aircraft, s.tail, s.seat && `Seat ${s.seat}`, s.cabin].filter(Boolean).join(" · ");
   const nextDay = s.end && datePart(s.end) !== datePart(s.start) ? ` (${formatDay(datePart(s.end))})` : "";
-  const depart = [localTime(s.start, s.fromPlace, s.startOffset), s.from, s.fromTerminal].filter(Boolean).join(" · ");
-  const arrive = s.end && [localTime(s.end, s.place, s.endOffset) + nextDay, s.to, s.toTerminal].filter(Boolean).join(" · ");
+  /** The actual time, when it differs from the scheduled one. */
+  const actual = (scheduled: string | undefined, real: string | undefined, verb: string) =>
+    real && scheduled && real !== scheduled && timePart(real) ? `${verb} ${formatTime(timePart(real))}` : "";
+  const depart = [localTime(s.start, s.fromPlace, s.startOffset), s.from, terminal(s.fromTerminal), s.fromGate && `Gate ${s.fromGate}`, actual(s.start, s.actualStart, "left")]
+    .filter(Boolean)
+    .join(" · ");
+  const arrive =
+    s.end &&
+    [localTime(s.end, s.place, s.endOffset) + nextDay, s.to, terminal(s.toTerminal), s.toGate && `Gate ${s.toGate}`, actual(s.end, s.actualEnd, "arrived")]
+      .filter(Boolean)
+      .join(" · ");
   const unmatched = unmatchedAirports(s);
   const fix = [unmatched.from && (s.from || "departure"), unmatched.to && (s.to || "arrival")].filter(Boolean);
   return (
@@ -69,6 +82,8 @@ function FlightDetails({ stop: s }: { stop: Stop }) {
           )}
         </dl>
       )}
+      {craft && <p className="text-sm text-muted">{craft}</p>}
+      {s.pnr && <BookingRef value={s.pnr} />}
       {s.trackerUrl && (
         <a className={linkBtn} href={s.trackerUrl} target="_blank" rel="noopener noreferrer">
           Track live <ExternalIcon width={16} height={16} />
@@ -76,6 +91,24 @@ function FlightDetails({ stop: s }: { stop: Stop }) {
         </a>
       )}
     </>
+  );
+}
+
+/** Booking reference: hidden ("••••") until tapped, hidden again on a second tap. */
+function BookingRef({ value }: { value: string }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <p className="flex items-center gap-2 text-sm">
+      <span className="text-muted">Booking ref</span>
+      <button
+        type="button"
+        className="-my-2 inline-flex min-h-11 items-center rounded-lg px-2 font-mono font-medium tracking-wider hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent"
+        aria-label={shown ? `Booking reference ${value}. Hide it` : "Show booking reference"}
+        onClick={() => setShown((v) => !v)}
+      >
+        {shown ? <span className="select-all">{value}</span> : "••••"}
+      </button>
+    </p>
   );
 }
 

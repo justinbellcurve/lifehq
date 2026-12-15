@@ -10,6 +10,8 @@ import { countdown, formatDay, formatRange, groupByDay, newId, tripDates, tripPh
 import { TripList } from "./TripList";
 import { TripPhoto } from "./TripPhoto";
 import { ImportTrip } from "./ImportTrip";
+import { FlightyImport } from "./FlightyImport";
+import { updateStored } from "@/lib/store";
 import { StopForm } from "./StopForm";
 import { lastArrival } from "@/lib/airports";
 import { TripForm } from "./TripForm";
@@ -19,6 +21,7 @@ export type TripSub =
   | { kind: "stop"; stopId?: string }
   | { kind: "trip"; isNew?: boolean }
   | { kind: "import" }
+  | { kind: "flighty" }
   | { kind: "export"; json: string }
   | null;
 
@@ -59,8 +62,9 @@ export function TripPanel({ open, onClose, returnFocusRef, tripId, onTripId, sub
   const back = () => onSub(null);
   const [exportNote, setExportNote] = useState("");
 
+  const [withRefs, setWithRefs] = useState(false);
   async function exportTrip(t: Trip) {
-    const json = JSON.stringify(toTripFile(t), null, 2);
+    const json = JSON.stringify(toTripFile(t, { bookingRefs: withRefs }), null, 2);
     try {
       await navigator.clipboard.writeText(json);
       setExportNote("Copied the trip as JSON.");
@@ -113,6 +117,24 @@ export function TripPanel({ open, onClose, returnFocusRef, tripId, onTripId, sub
             const saved = replaceId ? { ...imported, id: replaceId } : imported;
             saveTrip(saved);
             onTripId(saved.id);
+            back();
+          }}
+        />
+      ),
+    };
+  } else if (sub?.kind === "flighty") {
+    subView = {
+      key: "flighty",
+      title: "Import from Flighty",
+      content: (
+        <FlightyImport
+          trips={trips}
+          onConfirm={(apply, summary) => {
+            // From the latest saved trips (or the legacy single trip, as the list shows it).
+            updateStored<Trip[]>("trips", (v) => apply(v ?? trips));
+            setExportNote(summary);
+            setTimeout(() => setExportNote(""), 6000);
+            onTripId(null);
             back();
           }}
         />
@@ -184,6 +206,12 @@ export function TripPanel({ open, onClose, returnFocusRef, tripId, onTripId, sub
               <button type="button" className="btn-ghost inline-flex min-h-11 items-center gap-1.5" onClick={() => exportTrip(trip)}>
                 <CopyIcon width={18} height={18} /> Export trip
               </button>
+              {trip.stops.some((s) => s.pnr) && (
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4 accent-accent" checked={withRefs} onChange={(e) => setWithRefs(e.target.checked)} />
+                  Include booking refs
+                </label>
+              )}
             </div>
             <p role="status" className="-mt-2 text-sm text-good empty:hidden">
               {exportNote}
@@ -202,6 +230,8 @@ export function TripPanel({ open, onClose, returnFocusRef, tripId, onTripId, sub
             onOpen={onTripId}
             onNew={() => onSub({ kind: "trip", isNew: true })}
             onImport={() => onSub({ kind: "import" })}
+            onFlighty={() => onSub({ kind: "flighty" })}
+            note={exportNote}
           />
         )}
       </SlidePanel>

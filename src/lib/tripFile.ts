@@ -59,7 +59,7 @@ function parseFlight(raw: Json, err: Err): Stop | null {
   const from = parseAirport(raw.from, '"from"', err);
   const to = parseAirport(raw.to, '"to"', err);
   const trackerUrl = optionalUrl(raw.trackerUrl, err);
-  for (const key of ["title", "flightNumber", "airline", "notes"]) optionalString(raw, key, err);
+  for (const key of ["title", "flightNumber", "airline", "notes", "bookingRef"]) optionalString(raw, key, err);
   if (!from || !to || trackerUrl === false) return null;
   return {
     id: newId(),
@@ -78,6 +78,7 @@ function parseFlight(raw: Json, err: Err): Stop | null {
     ...(str(raw.airline) && { airline: str(raw.airline) }),
     ...(trackerUrl && { trackerUrl }),
     ...(str(raw.notes) && { notes: str(raw.notes) }),
+    ...(str(raw.bookingRef) && { pnr: str(raw.bookingRef) }),
   };
 }
 
@@ -196,8 +197,8 @@ const time = (wall: string, offset?: string) => (wall.length > 10 ? `${wall}:00$
 const placeFields = (p: Place | null | undefined) =>
   p ? { city: placeLabel(p), latitude: p.latitude, longitude: p.longitude } : {};
 
-/** The trip in the file format above (no internal ids). */
-export function toTripFile(trip: Trip) {
+/** The trip in the file format above (no internal ids). Booking refs only when asked for. */
+export function toTripFile(trip: Trip, { bookingRefs = false } = {}) {
   return {
     title: trip.title,
     stops: trip.stops.map((s) =>
@@ -213,6 +214,7 @@ export function toTripFile(trip: Trip) {
             arrive: s.end ? time(s.end, s.endOffset) : undefined,
             trackerUrl: s.trackerUrl,
             notes: s.notes,
+            bookingRef: bookingRefs ? s.pnr : undefined,
           })
         : clean({
             type: s.type,

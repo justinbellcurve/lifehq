@@ -2,38 +2,55 @@
 
 import { useState } from "react";
 import { AirportField } from "@/components/AirportField";
-import { useHomeAirport } from "@/lib/airports";
+import { CloseIcon } from "@/components/icons";
+import { airportLabel, airportPlace, findAirport, useAirports, useHomeAirports } from "@/lib/airports";
+import { placeLabel, type Place } from "@/lib/trips";
 
-/** Shown next to "Home airport" in the menu list. */
+/** Shown next to "Home airports" in the menu list. */
 export function HomeAirportValue() {
-  const [home] = useHomeAirport();
-  return <>{home?.iata ?? "Not set"}</>;
+  return <>{useHomeAirports().codes.join(", ") || "Not set"}</>;
 }
 
-/** The Home airport sub-panel: the first flight of a trip starts here unless location is used. */
+/** The Home airports sub-panel: trips start and end at these; the first is a new trip's default From. */
 export function HomeAirportSettings() {
-  const [home, setHome] = useHomeAirport();
-  const [editing, setEditing] = useState(false);
+  const home = useHomeAirports();
+  const list = useAirports(!home.places);
   const [query, setQuery] = useState("");
+  // Until saved, the defaults are codes: show them as airports once the list has loaded.
+  const places: Place[] =
+    home.places ?? (list ? home.codes.map((c) => findAirport(list, c)).filter((a) => !!a).map(airportPlace) : []);
 
   return (
-    <div className="grid gap-3 px-2">
+    <div className="grid gap-4 px-2">
+      <p className="text-sm text-muted">Trips start when you leave one of these and end when you land at one. The first is where new trips leave from.</p>
+      <ul className="grid gap-1" aria-label="Home airports">
+        {places.map((p) => (
+          <li key={p.iata} className="flex min-h-11 items-center gap-2 rounded-xl bg-sunk py-1 pr-1 pl-3">
+            <span className="grid min-w-0 flex-1">
+              <span className="truncate font-medium">{airportLabel(p)}</span>
+              <span className="text-sm text-muted">{placeLabel(p)}</span>
+            </span>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={`Remove ${p.iata}`}
+              disabled={places.length === 1}
+              onClick={() => home.save(places.filter((x) => x.iata !== p.iata))}
+            >
+              <CloseIcon width={18} height={18} />
+            </button>
+          </li>
+        ))}
+      </ul>
       <AirportField
-        label="Home airport"
-        value={editing ? null : home}
+        label="Add a home airport"
+        value={null}
         onChange={(a) => {
-          if (a) setHome(a); // saved only when an airport is chosen
-          setEditing(!a);
+          if (a && !places.some((p) => p.iata === a.iata)) home.save([...places, a]);
         }}
         query={query}
         onQuery={setQuery}
-        hint="New trips' first flight leaves from here, unless you use your location."
       />
-      {home && !editing && (
-        <button type="button" className="btn-ghost inline-flex min-h-11 w-fit items-center px-2 text-sm font-medium" onClick={() => setHome(null)}>
-          Remove home airport
-        </button>
-      )}
     </div>
   );
 }

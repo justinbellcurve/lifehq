@@ -5,8 +5,8 @@ import { AirportField } from "@/components/AirportField";
 import { CityField } from "@/components/CityField";
 import { DateTimeField } from "@/components/DateTimeField";
 import { CloseIcon, PlusIcon, TrashIcon } from "@/components/icons";
-import { airportPlace, loadAirports, nearestAirport, unmatchedAirports, useHomeAirport } from "@/lib/airports";
-import { datePart, newId, timePart, type Contact, type Place, type Stop, type StopType } from "@/lib/trips";
+import { airportPlace, findAirport, loadAirports, nearestAirport, unmatchedAirports, useHomeAirports } from "@/lib/airports";
+import { IMPORTED_FLIGHT_FIELDS, datePart, newId, timePart, type Contact, type Place, type Stop, type StopType } from "@/lib/trips";
 import { STOP_TYPES } from "./stopTypes";
 
 const LABELS: Record<StopType, { start: string; end: string; title: string }> = {
@@ -28,7 +28,7 @@ interface Props {
 /** Add or edit one stop. Mounted fresh per stop (keyed by the caller). New stops start on Flight. */
 export function StopForm({ stop, prevArrival, onSave, onDelete }: Props) {
   const id = useId();
-  const [homeAirport] = useHomeAirport();
+  const home = useHomeAirports();
   const [type, setType] = useState<StopType>(stop?.type ?? "flight");
   const [title, setTitle] = useState(stop?.title ?? "");
   // Flights: each side is a chosen airport, or (old/imported data the app couldn't match) the saved
@@ -36,7 +36,7 @@ export function StopForm({ stop, prevArrival, onSave, onDelete }: Props) {
   const unmatched = stop ? unmatchedAirports(stop) : { from: false, to: false };
   const wasFlight = stop?.type === "flight";
   const [fromAirport, setFromAirport] = useState<Place | null>(() =>
-    stop ? (wasFlight && !unmatched.from ? (stop.fromPlace ?? null) : null) : (prevArrival ?? homeAirport ?? null),
+    stop ? (wasFlight && !unmatched.from ? (stop.fromPlace ?? null) : null) : (prevArrival ?? home.places?.[0] ?? null),
   );
   const [toAirport, setToAirport] = useState<Place | null>(wasFlight && !unmatched.to ? (stop?.place ?? null) : null);
   const [fromQuery, setFromQuery] = useState(unmatched.from ? (stop?.from ?? "") : "");
@@ -91,6 +91,14 @@ export function StopForm({ stop, prevArrival, onSave, onDelete }: Props) {
   const firstFlight = !stop && !prevArrival;
   useEffect(() => {
     if (!firstFlight) return;
+    // Default From: the first home airport (looked up when it's only a code), unless location wins.
+    if (!home.places?.[0] && home.codes[0])
+      loadAirports()
+        .then((list) => {
+          const a = findAirport(list, home.codes[0]);
+          if (a) setFromAirport((cur) => cur ?? airportPlace(a));
+        })
+        .catch(() => {});
     navigator.permissions
       ?.query({ name: "geolocation" })
       .then((p) => p.state === "granted" && locate(false))
@@ -137,6 +145,8 @@ export function StopForm({ stop, prevArrival, onSave, onDelete }: Props) {
             fromTerminal: opt(fromTerminal),
             toTerminal: opt(toTerminal),
             trackerUrl: opt(trackerUrl),
+            // Imported details (gates, actual times, aircraft, booking ref…) aren't edited here: keep them.
+            ...(stop?.type === "flight" && Object.fromEntries(IMPORTED_FLIGHT_FIELDS.map((k) => [k, stop[k]]).filter(([, v]) => v !== undefined))),
           }
         : { address: opt(address), contacts: people.length ? people : undefined }),
     });

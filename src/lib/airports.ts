@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { config } from "@/config";
 import { readStored, updateStored, useStored, useSyncState } from "./store";
 import { sortStops, type Place, type Stop, type Trip } from "./trips";
 
@@ -17,15 +18,17 @@ export interface Airport {
   lat: number;
   lon: number;
   large: boolean;
+  /** IANA time zone, e.g. "America/Toronto". */
+  tz: string;
 }
 
-type Row = [string, string, string, string, number, number, number];
+type Row = [string, string, string, string, number, number, number, string];
 
 let loading: Promise<Airport[]> | null = null;
 export function loadAirports(): Promise<Airport[]> {
   loading ??= import("@/data/airports.json")
     .then((m) =>
-      (m.default as Row[]).map(([iata, name, city, country, lat, lon, large]) => ({ iata, name, city, country, lat, lon, large: !!large })),
+      (m.default as Row[]).map(([iata, name, city, country, lat, lon, large, tz]) => ({ iata, name, city, country, lat, lon, large: !!large, tz })),
     )
     .catch((e) => {
       loading = null; // try again next time
@@ -97,6 +100,7 @@ export const airportPlace = (a: Airport): Place => ({
   country: a.country,
   latitude: a.lat,
   longitude: a.lon,
+  timezone: a.tz,
   iata: a.iata,
   airport: a.name,
 });
@@ -158,5 +162,15 @@ export function useAirportMatching() {
   }, [ready, pending, trips]);
 }
 
-/** The home airport setting (synced): the first flight's From when location isn't available. */
-export const useHomeAirport = () => useStored<Place>("homeAirport");
+/**
+ * Home airports (synced setting, a list of airport places): trips start and end at these, and the
+ * first is a new trip's default From. Until set: an earlier single "homeAirport", then config's codes.
+ */
+export function useHomeAirports() {
+  const [list, save] = useStored<Place[]>("homeAirports");
+  const [legacy] = useStored<Place>("homeAirport");
+  const codes = list
+    ? list.map((p) => p.iata!).filter(Boolean)
+    : [...new Set([legacy?.iata, ...config.homeAirports].filter((c): c is string => !!c))];
+  return { codes, places: list, save: (places: Place[]) => save(places) };
+}

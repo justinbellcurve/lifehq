@@ -8,4 +8,6 @@ export const config = {
     longitude: -79.644,
     timezone: "America/Toronto",
   },
+  /** Default home airports (until set in the menu): trips start and end here. */
+  homeAirports: ["YYZ", "YTZ"],
 };
