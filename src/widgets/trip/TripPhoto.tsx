@@ -6,16 +6,17 @@ import { PhotoCredit } from "@/components/PhotoCredit";
 import { SlideDots } from "@/components/SlideDots";
 import { cityKey, useCityPhotos, type CityPhoto } from "@/lib/cityPhoto";
 import { useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
-import { HOME, citySegments, currentSegment, destinationPlace, shortRange, type Trip } from "@/lib/trips";
+import { HOME, citySegments, currentSegment, destinationPlace, shortRange, type CitySegment, type Trip } from "@/lib/trips";
 
 /**
  * Header image for a trip's itinerary: each city's photo (as on the card) with its name, dates and
- * credit. A trip through several cities cycles through them every 5 s, with dots to jump.
+ * credit. A trip through several cities cycles through them every 5 s, with dots to jump. Connections
+ * aren't cities: YYZ → YUL → MAD shows Madrid only.
  */
 export function TripPhoto({ trip, today }: { trip: Trip; today: string }) {
   const segments = citySegments(trip, HOME);
   const multi = segments.length > 1;
-  const places = multi ? segments.map((g) => g.place) : [destinationPlace(trip, today)];
+  const places = segments.length ? segments.map((g) => g.place) : [destinationPlace(trip, today)];
   const photos = useCityPhotos(places);
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
 
@@ -28,7 +29,7 @@ export function TripPhoto({ trip, today }: { trip: Trip; today: string }) {
   const layers = [...new Map(photos.filter((p): p is CityPhoto => !!p).map((p) => [p.id, p])).values()];
   // Nothing to show until a photo has loaded (a city-less or photo-less trip has no header).
   if (!layers.some((p) => loaded[p.id] !== false) || !place) return null;
-  const segment = multi ? segments[index] : null;
+  const segment: CitySegment | undefined = segments[index];
 
   return (
     <figure

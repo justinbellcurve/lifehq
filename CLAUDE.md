@@ -63,9 +63,9 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   `/api/city-photo` and `/api/city-photo/download` (Unsplash's required download event) are server-only, need a
   signed-in session (`src/lib/server/auth.ts`) and use `UNSPLASH_ACCESS_KEY` (never `NEXT_PUBLIC_`). Images are
   hotlinked with plain `<img>` (not next/image), credited with `PhotoCredit`.
-- Trip card: one level of cycling (`useSlideshow`, 5 s; `useSlideshowPause` pauses only while a mouse moves over it
+- Trip card: one level of cycling (`useSlideshow`, 6 s on the card, 5 s in the overview; `useSlideshowPause` pauses only while a mouse moves over it
   or keyboard focus is in it): several current/upcoming trips cycle (`activeTrips`), else one trip's
-  `citySegments`. The overview header (`TripPhoto`) cycles cities too; `SlideDots` jump. Tapping the card opens the
+  `citySegments` (connections aren't cities; a one-city trip shows that city via `mainPlace`). The overview header (`TripPhoto`) cycles cities too; `SlideDots` jump. Tapping the card opens the
   shown trip, so its buttons stop propagation.
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn

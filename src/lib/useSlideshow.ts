@@ -2,23 +2,24 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
+/** Default time on each slide. The dashboard card uses a slower 6 s (see TripWidget). */
 export const SLIDE_MS = 5000;
 
 /**
- * The shown index of a cycling set (trips or cities), advancing every SLIDE_MS unless paused.
+ * The shown index of a cycling set (trips or cities), advancing every `ms` (default SLIDE_MS) unless paused.
  * `key` identifies the set: when it changes, the index goes back to `initial`. `go` jumps to an
  * item and restarts the timer.
  */
-export function useSlideshow(key: string, count: number, initial: number, paused: boolean) {
+export function useSlideshow(key: string, count: number, initial: number, paused: boolean, ms = SLIDE_MS) {
   const [state, setState] = useState({ key, index: initial, tick: 0 });
   const mine = state.key === key && state.index < count;
   const index = mine ? state.index : Math.max(0, Math.min(initial, count - 1));
   const tick = mine ? state.tick : 0;
   useEffect(() => {
     if (paused || count < 2) return;
-    const t = setTimeout(() => setState({ key, index: (index + 1) % count, tick: tick + 1 }), SLIDE_MS);
+    const t = setTimeout(() => setState({ key, index: (index + 1) % count, tick: tick + 1 }), ms);
     return () => clearTimeout(t);
-  }, [paused, count, index, tick, key]);
+  }, [paused, count, index, tick, key, ms]);
   const go = (i: number) => setState({ key, index: i, tick: tick + 1 });
   return [index, go] as const;
 }

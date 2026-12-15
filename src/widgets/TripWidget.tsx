@@ -17,7 +17,6 @@ import {
   countdown,
   currentSegment,
   datePart,
-  destinationPlace,
   formatDay,
   formatRange,
   formatTime,
@@ -35,6 +34,9 @@ import {
 } from "@/lib/trips";
 import { FlightArc } from "./trip/FlightArc";
 import { TripPanel, type TripSub } from "./trip/TripPanel";
+
+/** Time on each card slide (the overview in the panel keeps the default 5 s). */
+const CARD_SLIDE_MS = 6000;
 
 /** One thing the card can show: a trip (several trips cycle), one of its cities (one trip cycles), or a trip as is. */
 type Slide = { trip: Trip; kind: "trip" | "city" | "static"; place: Place | null; segment?: CitySegment };
@@ -55,13 +57,14 @@ function slidesFor(trips: Trip[], today: string): { slides: Slide[]; initial: nu
       label: "Cities on this trip",
     };
   }
-  return { slides: [{ trip, kind: "static", place: destinationPlace(trip, today) }], initial: 0, label: "" };
+  // One city (or none): show it. mainPlace skips connections, so YYZ → YUL → MAD shows Madrid, not Montréal.
+  return { slides: [{ trip, kind: "static", place: mainPlace(trip, today) }], initial: 0, label: "" };
 }
 
 /**
  * The glance: a fixed-size boarding pass over a photo of where it's going (Unsplash, once loaded; the
  * flight-arc art otherwise). It paints the whole card (`bleed`). Several current/upcoming trips cycle
- * every 5 s; a single trip cycles through its cities. Tapping the card opens the trip it shows.
+ * every 6 s; a single trip cycles through its cities. Tapping the card opens the trip it shows.
  * Footer: "View trips" (the list) and "Add trip".
  */
 export function TripWidget() {
@@ -83,7 +86,7 @@ export function TripWidget() {
 
   // Cycling pauses while the panel is open, a mouse is moving over the card, or keyboard focus is in it.
   const pause = useSlideshowPause();
-  const [index, go] = useSlideshow(setKey, slides.length, initial, open || pause.paused);
+  const [index, go] = useSlideshow(setKey, slides.length, initial, open || pause.paused, CARD_SLIDE_MS);
   const slide = slides[index] ?? null;
   const photo = photos[index] ?? null;
 
