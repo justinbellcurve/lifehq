@@ -39,7 +39,10 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
+  const subCloseRef = useRef<HTMLButtonElement>(null);
   const subTrigger = useRef<HTMLElement | null>(null);
+  /** Set while opening straight into a sub-view, so the sub-view effect leaves focus on its close button. */
+  const openedIntoSub = useRef(false);
   const titleId = useId();
   const subTitleId = useId();
 
@@ -50,13 +53,19 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
   else if (!sub && shown?.open) setShown({ ...shown, open: false });
   const shownSub = sub ?? shown?.sub ?? null;
   const subKey = sub?.key ?? null;
+  const subKeyRef = useRef(subKey);
+  useEffect(() => {
+    subKeyRef.current = subKey;
+  });
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
-      closeRef.current?.focus();
+      // Focus the close button of the view that's showing (the main view is inert under a sub-view).
+      openedIntoSub.current = !!subKeyRef.current;
+      (openedIntoSub.current ? subCloseRef : closeRef).current?.focus();
     } else if (!open && dialog.open) {
       dialog.close();
     }
@@ -65,6 +74,10 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
   // Focus the back button when a sub-view opens; return to what opened it when it closes.
   useEffect(() => {
     if (!dialogRef.current?.open) return;
+    if (openedIntoSub.current) {
+      openedIntoSub.current = false;
+      return;
+    }
     if (subKey) {
       if (!dialogRef.current.querySelector("[data-sub]")?.contains(document.activeElement))
         subTrigger.current = document.activeElement as HTMLElement | null;
@@ -131,9 +144,13 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
             <button ref={backRef} type="button" className="icon-btn" aria-label="Back" onClick={onBack}>
               <ChevronLeftIcon />
             </button>
-            <h3 id={subTitleId} className="min-w-0 truncate font-display text-xl font-bold">
+            <h3 id={subTitleId} className="min-w-0 flex-1 truncate font-display text-xl font-bold">
               {shownSub?.title}
             </h3>
+            {/* Every level can close the whole drawer; Back goes up one level. */}
+            <button ref={subCloseRef} type="button" className="icon-btn" aria-label={closeLabel} onClick={() => dialogRef.current?.close()}>
+              <CloseIcon />
+            </button>
           </header>
           <div key={shown?.gen ?? 0} className="flex-1 overflow-y-auto px-2 pb-6">
             {shownSub?.content}

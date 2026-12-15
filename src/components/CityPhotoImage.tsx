@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { photoSrc, type CityPhoto } from "@/lib/cityPhoto";
+import { CARD_FADE } from "@/lib/useSlideshow";
 
 interface Props {
   photo: CityPhoto;
@@ -30,7 +31,7 @@ export function CityPhotoImage({ photo, widths, sizes, onReady, visible = true, 
       alt=""
       decoding="async"
       referrerPolicy="no-referrer"
-      className={`object-cover transition-opacity duration-1000 ease-in-out motion-reduce:transition-none ${loaded && visible ? "opacity-100" : "opacity-0"} ${className}`}
+      className={`object-cover ${CARD_FADE} ${loaded && visible ? "opacity-100" : "opacity-0"} ${className}`}
       onLoad={() => {
         setLoaded(true);
         onReady(true);

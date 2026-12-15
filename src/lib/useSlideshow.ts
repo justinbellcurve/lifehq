@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
-/** Default time on each slide. The dashboard card uses a slower 6 s (see TripWidget). */
+/** Default time on each slide (the trip overview's header). */
 export const SLIDE_MS = 5000;
+/** Time on each slide of a dashboard card (trip, My teams), and how long they crossfade. */
+export const CARD_SLIDE_MS = 6000;
+export const CARD_FADE = "transition-opacity duration-1000 ease-in-out motion-reduce:transition-none";
 
 /**
  * The shown index of a cycling set (trips or cities), advancing every `ms` (default SLIDE_MS) unless paused.

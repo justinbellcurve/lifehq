@@ -9,21 +9,20 @@ import { Toast } from "@/components/Toast";
 import { useFollowedTeams, useTeamGames } from "@/lib/sports";
 import { gameDate, gameWhen, leagueOf, liveStatus, outcome, scoreLine, teamKey, type FollowedTeam, type LeagueId } from "@/lib/sportsModel";
 import { useNow } from "@/lib/useNow";
-import { useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
+import { CARD_FADE, CARD_SLIDE_MS, useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
 import { AddTeam } from "./sports/AddTeam";
+import { AddToCalendar } from "./sports/AddToCalendar";
 import { LiveBadge, LiveScore, Opponent, OutcomeBadge, TeamBackdrop, venueAndTv } from "./sports/parts";
 import { TeamList } from "./sports/TeamList";
 import { TeamOverview } from "./sports/TeamOverview";
 
 /**
- * My teams: favourite teams one at a time over their colours, cycling every 6 s with dots (paused
+ * My teams: favourite teams one at a time over their colours, cycling every 6 s (CARD_SLIDE_MS, as
+ * the trip card, with the same 1 s crossfade) with dots (paused
  * while the panel is open, a mouse moves over it, or keyboard focus is in it). Each shows the live
  * score, else the next game, else the last result. Tapping the card opens that team's overview.
  * Footer: "View teams" (the list) and "Add team".
  */
-/** Time on each team (as the trip card). */
-const SLIDE_MS = 6000;
-
 export function SportsWidget() {
   const now = useNow();
   const followed = useFollowedTeams();
@@ -35,12 +34,13 @@ export function SportsWidget() {
   const [overview, setOverview] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [addLeague, setAddLeague] = useState<LeagueId | null>(null);
+  const [calendar, setCalendar] = useState(false);
   const [removed, setRemoved] = useState<{ team: FollowedTeam; index: number } | null>(null);
   const panelTeam = teams.find((t) => teamKey(t) === overview) ?? null;
 
   const pause = useSlideshowPause();
   const setKey = favorites.map(teamKey).join("|");
-  const [index, go] = useSlideshow(setKey, favorites.length, 0, open || pause.paused, SLIDE_MS);
+  const [index, go] = useSlideshow(setKey, favorites.length, 0, open || pause.paused, CARD_SLIDE_MS);
   const team = favorites[index] ?? null;
 
   function openPanel(opener: HTMLElement, view: { team?: string | null; add?: boolean }) {
@@ -48,6 +48,7 @@ export function SportsWidget() {
     setOverview(view.team ?? null);
     setAdding(!!view.add);
     setAddLeague(null);
+    setCalendar(false);
     setOpen(true);
   }
 
@@ -88,7 +89,10 @@ export function SportsWidget() {
         onClick={onCardClick}
         {...pause.handlers}
       >
-        {team && <TeamBackdrop key={teamKey(team)} team={team} className="motion-safe:animate-[fade-in_700ms_ease-out]" />}
+        {/* One layer per favourite, crossfading like the trip card's photos (still with reduced motion). */}
+        {favorites.map((t) => (
+          <TeamBackdrop key={teamKey(t)} team={t} className={`${CARD_FADE} ${t === team ? "opacity-100" : "opacity-0"}`} />
+        ))}
         <div className="relative p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="font-display text-lg font-bold">My teams</h2>
@@ -133,7 +137,17 @@ export function SportsWidget() {
           open={open}
           onClose={() => setOpen(false)}
           title={panelTeam?.name ?? "My teams"}
-          back={panelTeam ? { label: "All teams", onClick: () => setOverview(null) } : undefined}
+          back={
+            panelTeam
+              ? {
+                  label: "All teams",
+                  onClick: () => {
+                    setOverview(null);
+                    setCalendar(false);
+                  },
+                }
+              : undefined
+          }
           mainKey={panelTeam ? `team:${teamKey(panelTeam)}` : "list"}
           closeLabel="Close my teams"
           returnFocusRef={openerRef}
@@ -145,9 +159,11 @@ export function SportsWidget() {
                   title: addLeague ? `${leagueOf(addLeague).short} teams` : "Add team",
                   content: <AddTeam league={addLeague} onLeague={setAddLeague} followed={followed} />,
                 }
-              : null
+              : calendar && panelTeam
+                ? { key: `calendar:${teamKey(panelTeam)}`, title: "Add to calendar", content: <AddToCalendar team={panelTeam} now={now} /> }
+                : null
           }
-          onBack={() => (addLeague ? setAddLeague(null) : setAdding(false))}
+          onBack={() => (adding ? (addLeague ? setAddLeague(null) : setAdding(false)) : setCalendar(false))}
         >
           {panelTeam ? (
             <TeamOverview
@@ -155,6 +171,7 @@ export function SportsWidget() {
               now={now}
               onFavorite={(f) => followed.setFavorite(teamKey(panelTeam), f)}
               onUnfollow={() => unfollow(teamKey(panelTeam))}
+              onCalendar={() => setCalendar(true)}
             />
           ) : (
             <TeamList

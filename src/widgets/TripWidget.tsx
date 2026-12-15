@@ -9,7 +9,7 @@ import { Toast } from "@/components/Toast";
 import { useAirportMatching } from "@/lib/airports";
 import { cityKey, useCityPhotos, type CityPhoto } from "@/lib/cityPhoto";
 import { dayKey, useNow } from "@/lib/useNow";
-import { useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
+import { CARD_SLIDE_MS, useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
 import {
   HOME,
   activeTrips,
@@ -34,9 +34,6 @@ import {
 } from "@/lib/trips";
 import { FlightArc } from "./trip/FlightArc";
 import { TripPanel, type TripSub } from "./trip/TripPanel";
-
-/** Time on each card slide (the overview in the panel keeps the default 5 s). */
-const CARD_SLIDE_MS = 6000;
 
 /** One thing the card can show: a trip (several trips cycle), one of its cities (one trip cycles), or a trip as is. */
 type Slide = { trip: Trip; kind: "trip" | "city" | "static"; place: Place | null; segment?: CitySegment };

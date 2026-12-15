@@ -1,27 +1,51 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { SportArt } from "@/components/sports/SportArt";
 import { TeamLogo } from "@/components/sports/TeamLogo";
 import { leagueOf, outcomeLabel, sides, type Game, type Outcome, type Side, type Team } from "@/lib/sportsModel";
 
+/** The logo a backdrop shows (the team's own, or e.g. the opponent's). */
+export type BackdropLogo = Pick<Side, "logo" | "logoDark" | "abbr">;
+
 /**
- * Behind a team's card or overview header: a gradient in the team's colours (mixed into the theme's
- * surface, so text keeps its contrast in light and dark), the sport's gear drawn large and faint, and
- * the team's logo, large and subtle. Decorative.
+ * Behind a team's card or a game: a gradient in the team's colours (mixed into the theme's surface,
+ * so text keeps its contrast in light and dark), the sport's gear drawn large and faint, and a logo,
+ * large and subtle: the team's own unless `logo` gives another (the opponent's, for a game).
+ * `placement`: "edge" bleeds it off the right side (the dashboard card); "center" shows all of it,
+ * centred vertically at the right (a short panel). Decorative.
  */
-export function TeamBackdrop({ team, className = "" }: { team: Team; className?: string }) {
+export function TeamBackdrop({
+  team,
+  logo = team,
+  placement = "edge",
+  className = "",
+  style,
+}: {
+  team: Team;
+  logo?: BackdropLogo;
+  placement?: "edge" | "center";
+  className?: string;
+  style?: CSSProperties;
+}) {
   const [primary, secondary] = team.colors;
   const mix = (c: string, pct: number) => `color-mix(in oklab, ${c} ${pct}%, var(--surface))`;
+  const box =
+    placement === "edge"
+      ? "top-1/2 right-[-8%] h-[125%] -translate-y-1/2"
+      : "top-1/2 right-[4%] h-[82%] max-h-56 -translate-y-1/2";
   return (
     <div
       className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}
-      style={{ background: `linear-gradient(135deg, ${mix(primary, 30)} 0%, ${mix(primary, 16)} 55%, ${mix(secondary, 24)} 100%)` }}
+      style={{ background: `linear-gradient(135deg, ${mix(primary, 30)} 0%, ${mix(primary, 16)} 55%, ${mix(secondary, 24)} 100%)`, ...style }}
       aria-hidden="true"
     >
       <SportArt sport={leagueOf(team.league).sport} className="absolute -bottom-[6%] left-[-4%] w-[58%] max-w-80 text-ink opacity-[0.09]" />
-      <div className="absolute top-1/2 right-[-8%] aspect-square h-[125%] -translate-y-1/2 opacity-[0.1]">
-        <TeamLogo logo={team.logo} logoDark={team.logoDark} abbr="" size={400} className="size-full" />
-      </div>
+      {(logo.logo || logo.logoDark) && (
+        <div className={`absolute aspect-square opacity-[0.1] ${box}`}>
+          <TeamLogo logo={logo.logo} logoDark={logo.logoDark} abbr="" fill />
+        </div>
+      )}
     </div>
   );
 }

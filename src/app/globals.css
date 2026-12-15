@@ -276,12 +276,6 @@ html:has(.slide-panel[open]) {
   }
 }
 
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
 /* Slide text swapping in (trip card slideshow). */
 @keyframes slide-in {
   from {

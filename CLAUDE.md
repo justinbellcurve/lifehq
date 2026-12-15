@@ -36,7 +36,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 - App menu: `src/components/menu/`. `menuItems.ts` is the menu's registry (label, icon, optional current `Value`,
   sub-panel `Panel`); add a setting or module page = a panel component + one entry there.
 - Focus views: `src/components/SlidePanel.tsx` is the one slide-in panel (dialog, focus, Esc/backdrop, a `sub`
-  view with back button). The menu and the trip view use it; a widget's "card + focus view" should too.
+  view with Back plus the same X: X closes the whole drawer at every level, Back goes up one). The menu and the trip view use it; a widget's "card + focus view" should too.
 - Trips: `src/lib/trips.ts` holds the model (trips -> stops: flight/stay/activity, city + coordinates), `useTrips()`
   and the pure date logic (`pickTrip`, `countdown`, `stopToday`, `tripSections`, `routeSummary`...) shared by the
   trip card and weather. The trip panel's main view is the trips list (`TripList`) or one trip (Back to the list);
@@ -63,7 +63,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   `/api/city-photo` and `/api/city-photo/download` (Unsplash's required download event) are server-only, need a
   signed-in session (`src/lib/server/auth.ts`) and use `UNSPLASH_ACCESS_KEY` (never `NEXT_PUBLIC_`). Images are
   hotlinked with plain `<img>` (not next/image), credited with `PhotoCredit`.
-- Trip card: one level of cycling (`useSlideshow`, 6 s on the card, 5 s in the overview; `useSlideshowPause` pauses only while a mouse moves over it
+- Trip card: one level of cycling (`useSlideshow`, `CARD_SLIDE_MS` 6 s on the card (shared with My teams, same 1 s
+  `CARD_FADE` crossfade), 5 s in the overview; `useSlideshowPause` pauses only while a mouse moves over it
   or keyboard focus is in it): several current/upcoming trips cycle (`activeTrips`), else one trip's
   `citySegments` (connections aren't cities; a one-city trip shows that city via `mainPlace`). The overview header (`TripPhoto`) cycles cities too; `SlideDots` jump. Tapping the card opens the
   shown trip, so its buttons stop propagation.
@@ -81,6 +82,12 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   client (`src/lib/sports.ts`, on `src/lib/remote.ts`) keeps followed teams in the synced `sportsTeams` key and polls
   live scores every minute only while a shown team's game is (or should be) on (card favourites, an open overview). Logos are hotlinked, never
   committed. The overview banner is the venue's Unsplash photo (`useVenuePhoto`, "<venue> <city>" → city skyline).
+  The card layers every favourite's `TeamBackdrop` and crossfades them; the overview's game snippet uses the
+  opponent's logo (`logo` prop, `placement="center"`; `TeamLogo fill` sizes a logo by its box).
+  Add to calendar: `src/lib/ics.ts` (pure) builds the .ics for both the one-time download (upcoming games only)
+  and the subscribed feed `/api/sports/calendar/[league]/[provider]/[team].ics`: the only sports route without
+  sign-in (calendar apps can't send the token), so it serves public schedule data only and checks the team
+  against the provider's cached team list first. Google/Outlook links need https (disabled on localhost).
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn

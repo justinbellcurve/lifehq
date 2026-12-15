@@ -9,14 +9,19 @@ import type { SportsProvider } from "./types";
  * Which source serves each league. To move a league, change it here (team IDs are per source, so
  * followed teams of that league would need following again).
  */
-export function providerFor(league: LeagueId, preferred?: string | null): SportsProvider {
-  // A followed team keeps the source its ID came from, while that source still serves the league.
+/** The named source, only if it serves this league (and is set up); else null. */
+export function providerById(league: LeagueId, id: string | null | undefined): SportsProvider | null {
   const byId: Partial<Record<ProviderId, SportsProvider>> = {
     thesportsdb: league === "cfl" || league === "pwhl" ? thesportsdb : undefined,
     hockeytech: league === "pwhl" && hockeytechConfigured() ? hockeytech : undefined,
     espn: league !== "cfl" && league !== "pwhl" ? espn : undefined,
   };
-  const chosen = preferred ? byId[preferred as ProviderId] : undefined;
+  return (id && Object.hasOwn(byId, id) && byId[id as ProviderId]) || null;
+}
+
+export function providerFor(league: LeagueId, preferred?: string | null): SportsProvider {
+  // A followed team keeps the source its ID came from, while that source still serves the league.
+  const chosen = providerById(league, preferred);
   if (chosen) return chosen;
   switch (league) {
     case "cfl":

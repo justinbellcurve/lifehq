@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CityPhotoImage } from "@/components/CityPhotoImage";
-import { StarIcon } from "@/components/icons";
+import { CalendarIcon, StarIcon } from "@/components/icons";
 import { PhotoCredit } from "@/components/PhotoCredit";
 import { TeamLogo } from "@/components/sports/TeamLogo";
 import { useVenuePhoto } from "@/lib/cityPhoto";
@@ -29,13 +29,15 @@ interface Props {
   now: Date;
   onFavorite: (on: boolean) => void;
   onUnfollow: () => void;
+  /** Open the Add to calendar sub-view. */
+  onCalendar: () => void;
 }
 
 /** Upcoming games listed before "Show all". */
 const UPCOMING_SHOWN = 8;
 
 /** One team: a banner of its arena (or city), the live or next game, upcoming games and the last 5 results. */
-export function TeamOverview({ team, now, onFavorite, onUnfollow }: Props) {
+export function TeamOverview({ team, now, onFavorite, onUnfollow, onCalendar }: Props) {
   const { view, venue, error, loading } = useTeamGames(team, now);
   const { live, next, upcoming, recent } = view;
   const featured = live ?? next;
@@ -50,6 +52,9 @@ export function TeamOverview({ team, now, onFavorite, onUnfollow }: Props) {
           <StarIcon width={18} height={18} fill={team.favorite ? "currentColor" : "none"} />
           {team.favorite ? "Favourite" : "Add to favourites"}
         </button>
+        <button type="button" className="btn inline-flex items-center gap-1.5 text-sm font-medium" aria-haspopup="dialog" onClick={onCalendar}>
+          <CalendarIcon width={18} height={18} /> Add to calendar
+        </button>
         <button type="button" className="btn-ghost min-h-11 px-2 text-sm font-medium" onClick={onUnfollow}>
           Unfollow
         </button>
@@ -59,7 +64,8 @@ export function TeamOverview({ team, now, onFavorite, onUnfollow }: Props) {
 
       {featured ? (
         <section aria-label={live ? "Live game" : "Next game"} className="relative isolate overflow-hidden rounded-xl ring-1 ring-line">
-          <TeamBackdrop team={team} />
+          {/* The opponent's logo behind the game, in this team's colours. */}
+          <TeamBackdrop team={team} logo={sides(featured, team.id).them} placement="center" />
           <div className="on-team relative grid gap-2 p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="label">{live ? "Now playing" : featured.note ? `Next game · ${featured.note}` : "Next game"}</p>
