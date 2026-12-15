@@ -74,7 +74,7 @@ export function WeatherWidget() {
           onAddCity={(el) => openPanel(el, { cityId: null, add: true })}
         />
       ) : (
-        <div className="h-64 p-5">
+        <div className="min-h-64 flex-1 p-5">
           <h2 className="font-display text-lg font-bold">Weather</h2>
         </div>
       )}
@@ -158,7 +158,7 @@ function Card({ entry, now, count, index, names, onPick, onStep, onClick, onView
 
   return (
     <div
-      className={`@container relative flex min-h-64 cursor-pointer flex-col ${theme.className}`}
+      className={`@container relative flex min-h-64 flex-1 cursor-pointer flex-col ${theme.className}`}
       data-theme={"data-theme" in theme ? theme["data-theme"] : undefined}
       onClick={onClick}
     >

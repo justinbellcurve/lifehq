@@ -16,10 +16,20 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 - Machine: Intel Mac, Node via the official installer (no Homebrew). IDE: IntelliJ IDEA.
 
 ## How the code is organized
-- `src/widgets/` holds one client component per module. `registry.ts` is the home screen: order, width
-  (`full | wide | half | third` on a 12-column grid) and `onPhone` (shown in the one-column phone view).
-- Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else.
-- `src/components/Dashboard.tsx` renders the desktop "wall" grid and phone "glance" layout.
+- `src/widgets/` holds one client component per module. `registry.ts` is the home screen's default: order, title,
+  one-line `description` and `Icon` (the widget lists), width (`full | wide | half | third` on a 12-column grid),
+  `onPhone` (shown in the one-column phone view; else labelled "Desktop only") and `fixed` (the greeting: always
+  first, never moved or removed, as it holds the menu).
+- Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else: it shows up at the
+  end of everyone's dashboard. A widget's root should grow (`flex-1`): cards in a row share its height.
+- `src/components/Dashboard.tsx` renders the desktop "wall" grid and phone "glance" layout, plus edit mode (hold a
+  widget ~500 ms or "Edit dashboard"; Done/Esc): drag to reorder (dnd-kit core + sortable, order shown live and saved
+  on drop; arrow keys move a focused widget), minus to remove with Undo, "Add widget" panel. Removing only hides a
+  widget, never its data. `src/lib/dashboard.ts` (pure): `resolveLayout` (saved order/hidden vs the registry:
+  unknown ids dropped, new ones appended), `packRows` (rows of 12; a short row's widgets are widened to fill),
+  `moveAmong` (a phone reorder keeps desktop-only widgets in place). The layout is the synced `dashboard` key
+  (`useDashboardLayout`; waits for the first pull instead of flashing the default). Menu > Widgets toggles each one
+  and resets to default (`src/components/dashboard/`).
 - `src/lib/store.ts`: `useStored(key)` is the only way widgets persist data. Each key is one row in Supabase
   `user_data` (migration in `supabase/migrations/`), synced by `src/lib/sync.ts`: localStorage is the offline
   cache, Realtime + refetch on focus keep devices in step, last write wins on `updated_at`, and first sign-in

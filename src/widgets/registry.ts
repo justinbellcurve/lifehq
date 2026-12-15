@@ -1,3 +1,4 @@
+import { CheckCircleIcon, CloudSunIcon, PlaneIcon, TrophyIcon, WaveIcon } from "@/components/icons";
 import type { WidgetDefinition } from "./types";
 import { GreetingWidget } from "./GreetingWidget";
 import { CheckInWidget } from "./CheckInWidget";
@@ -6,13 +7,44 @@ import { TripWidget } from "./TripWidget";
 import { SportsWidget } from "./SportsWidget";
 
 /**
- * Every module on the home screen. Order here = order on screen.
+ * Every module on the home screen. Order here = the default order (each person can reorder, remove
+ * and add back; see src/lib/dashboard.ts). A widget new here shows up at the end for everyone.
  * New feature = new component in src/widgets + one entry below.
  */
 export const widgets: WidgetDefinition[] = [
-  { id: "greeting", title: "", size: "full", onPhone: true, Component: GreetingWidget },
-  { id: "checkin", title: "Today's check-in", size: "wide", onPhone: true, Component: CheckInWidget },
-  { id: "weather", title: "Weather", size: "third", onPhone: true, bleed: true, Component: WeatherWidget },
-  { id: "trip", title: "Trip", size: "half", onPhone: true, bleed: true, Component: TripWidget },
-  { id: "sports", title: "My teams", size: "half", onPhone: false, bleed: true, Component: SportsWidget },
+  { id: "greeting", title: "Greeting", description: "Date, time and the menu.", Icon: WaveIcon, size: "full", onPhone: true, fixed: true, Component: GreetingWidget },
+  {
+    id: "checkin",
+    title: "Today's check-in",
+    description: "Mood, energy, gym and your top 3 for the day.",
+    Icon: CheckCircleIcon,
+    size: "wide",
+    onPhone: true,
+    Component: CheckInWidget,
+  },
+  {
+    id: "weather",
+    title: "Weather",
+    description: "Now and the week ahead, for home, your trip and saved cities.",
+    Icon: CloudSunIcon,
+    size: "third",
+    onPhone: true,
+    bleed: true,
+    Component: WeatherWidget,
+  },
+  { id: "trip", title: "Trip", description: "Countdown to your next trip, its flights and cities.", Icon: PlaneIcon, size: "half", onPhone: true, bleed: true, Component: TripWidget },
+  {
+    id: "sports",
+    title: "My teams",
+    description: "Live scores, next games and results for your teams.",
+    Icon: TrophyIcon,
+    size: "half",
+    onPhone: false,
+    bleed: true,
+    Component: SportsWidget,
+  },
 ];
+
+/** The widgets people can move, remove and add (all but the fixed greeting). */
+export const movableWidgets = widgets.filter((w) => !w.fixed);
+export const widgetById = new Map(widgets.map((w) => [w.id, w]));

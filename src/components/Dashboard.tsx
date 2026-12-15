@@ -1,29 +1,392 @@
-import { widgets } from "@/widgets/registry";
-import type { WidgetSize } from "@/widgets/types";
+"use client";
 
-// Desktop "wall": a 12-column grid. Phone "glance": one column, onPhone widgets only.
-const SPAN: Record<WidgetSize, string> = {
-  full: "lg:col-span-12",
-  wide: "lg:col-span-8",
-  half: "lg:col-span-6",
-  third: "lg:col-span-4",
+import {
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  pointerWithin,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { SortableContext, useSortable } from "@dnd-kit/sortable";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { AddWidgetList } from "@/components/dashboard/WidgetList";
+import { useHold } from "@/components/dashboard/useHold";
+import { useDashboardLayout, useIsDesktop, useReducedMotion } from "@/components/dashboard/useDashboardLayout";
+import { GridIcon, MinusIcon, PlusIcon } from "@/components/icons";
+import { SlidePanel } from "@/components/SlidePanel";
+import { Toast } from "@/components/Toast";
+import { moveAmong, packRows, type SavedLayout } from "@/lib/dashboard";
+import { widgetById, widgets } from "@/widgets/registry";
+import type { WidgetDefinition } from "@/widgets/types";
+
+/*
+ * Desktop "wall": a 12-column grid; each row is packed and widened to full width (packRows), and the
+ * widgets in a row share its height. Phone "glance": one column at natural heights, onPhone widgets
+ * only. Edit mode (hold a widget, or "Edit dashboard"): drag to reorder, minus to remove (Undo),
+ * Add widget for the rest. The greeting stays first: it holds the menu.
+ */
+
+const greeting = widgets.find((w) => w.fixed)!;
+
+/** Pointer: drag starts after a few px (a click stays a click). Touch: a short hold, so the page still scrolls. */
+const MOUSE = { activationConstraint: { distance: 6 } };
+const TOUCH = { activationConstraint: { delay: 180, tolerance: 8 } };
+
+/** The pointer's widget; with no pointer (or between widgets) the closest one. */
+const collision: CollisionDetection = (args) => {
+  const hit = pointerWithin(args);
+  return hit.length ? hit : closestCenter(args);
 };
 
 export function Dashboard() {
+  const layout = useDashboardLayout();
+  const desktop = useIsDesktop();
+  const reduced = useReducedMotion();
+  const [editing, setEditing] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [removed, setRemoved] = useState<{ widget: WidgetDefinition; before: SavedLayout } | null>(null);
+  /** The order while dragging (shown live); saved once, when the drag ends. */
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const lastSwap = useRef<string | null>(null);
+  const [copy, setCopy] = useState<HTMLElement | null>(null);
+  const addOpener = useRef<HTMLElement | null>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef<string | null>(null);
+  const helpId = useId();
+  const [said, setSaid] = useState("");
+
+  const order = dragOrder ?? layout.order;
+  const hidden = new Set(layout.hidden);
+  const shown = order.filter((id) => !hidden.has(id)).map((id) => widgetById.get(id)!);
+  // The ones this screen shows (the phone leaves out desktop-only widgets, which keep their place).
+  const visible = desktop ? shown : shown.filter((w) => w.onPhone);
+  const visibleIds = visible.map((w) => w.id);
+  const spans = new Map(packRows(shown).map((p) => [p.item.id, p.span]));
+
+  const sensors = useSensors(useSensor(MouseSensor, MOUSE), useSensor(TouchSensor, TOUCH));
+
+  // Esc leaves edit mode (not mid-drag: that cancels the drag; not with a panel open).
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || activeId || document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      finish();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
+  // After a keyboard move (the moved widget's node is re-inserted, which drops focus) or a removal.
+  useLayoutEffect(() => {
+    const id = focusNext.current;
+    if (!id) return;
+    focusNext.current = null;
+    const el = id === "done" ? doneRef.current : document.querySelector<HTMLElement>(`[data-widget="${id}"]`);
+    el?.focus({ preventScroll: false });
+  });
+
+  function openAdd(el: HTMLElement) {
+    addOpener.current = el;
+    setAddOpen(true);
+  }
+
+  function start() {
+    setEditing(true);
+    setSaid("Editing the dashboard. Drag widgets to reorder, or use the arrow keys on a focused widget. Press Done or Escape when finished.");
+  }
+  function finish() {
+    const inBar = document.activeElement?.closest("[data-edit-bar]");
+    setEditing(false);
+    setSaid("Done editing.");
+    if (inBar) requestAnimationFrame(() => editRef.current?.focus());
+  }
+
+  function remove(w: WidgetDefinition) {
+    const before = { order: layout.order, hidden: layout.hidden };
+    const i = visibleIds.indexOf(w.id);
+    focusNext.current = visibleIds[i + 1] ?? visibleIds[i - 1] ?? "done";
+    layout.remove(w.id);
+    setRemoved({ widget: w, before });
+  }
+
+  /** Keyboard: arrows move the focused widget one place; Delete removes it. Saved at once. */
+  function onTileKey(e: KeyboardEvent, w: WidgetDefinition) {
+    if (e.target !== e.currentTarget) return;
+    const i = visibleIds.indexOf(w.id);
+    const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
+    if (step) {
+      e.preventDefault();
+      const to = visibleIds[i + step];
+      if (!to) return setSaid(`${w.title} is already ${step < 0 ? "first" : "last"}.`);
+      layout.saveOrder(moveAmong(layout.order, visibleIds, w.id, to));
+      focusNext.current = w.id;
+      setSaid(`${w.title} moved to position ${i + step + 1} of ${visibleIds.length}.`);
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      remove(w);
+    }
+  }
+
+  function onDragStart({ active }: DragStartEvent) {
+    const node = document.querySelector<HTMLElement>(`[data-widget="${active.id}"]`);
+    // The overlay shows a copy of the card as it looks now (no second live widget).
+    const clone = node?.cloneNode(true) as HTMLElement | undefined;
+    if (clone) {
+      clone.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+      clone.removeAttribute("data-widget");
+      clone.style.width = "100%";
+      clone.style.height = "100%";
+    }
+    setCopy(clone ?? null);
+    lastSwap.current = null;
+    setDragOrder(layout.order);
+    setActiveId(String(active.id));
+  }
+  function onDragOver({ active, over }: DragOverEvent) {
+    if (!over || over.id === active.id) {
+      lastSwap.current = null;
+      return;
+    }
+    // After a swap the pointer may sit over the widget it just swapped with (sizes differ): don't
+    // swap straight back until the pointer has left it.
+    if (over.id === lastSwap.current) return;
+    lastSwap.current = String(over.id);
+    setDragOrder((o) => moveAmong(o ?? layout.order, visibleIds, String(active.id), String(over.id)));
+  }
+  function onDragEnd({ active }: DragEndEvent) {
+    if (dragOrder && dragOrder.join() !== layout.order.join()) {
+      layout.saveOrder(dragOrder);
+      const w = widgetById.get(String(active.id));
+      setSaid(`${w?.title} moved to position ${visibleIds.indexOf(String(active.id)) + 1} of ${visibleIds.length}.`);
+    }
+    setDragOrder(null);
+    setActiveId(null);
+  }
+  function onDragCancel() {
+    setDragOrder(null);
+    setActiveId(null);
+  }
+
+  const title = (id: string | number) => widgetById.get(String(id))?.title ?? "Widget";
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${title(active.id)}.`,
+    onDragOver: ({ active, over }) => (over ? `${title(active.id)} is at position ${visibleIds.indexOf(String(active.id)) + 1} of ${visibleIds.length}.` : undefined),
+    onDragEnd: ({ active }) => `Dropped ${title(active.id)}.`,
+    onDragCancel: ({ active }) => `Moving ${title(active.id)} was cancelled.`,
+  };
+
+  const active = activeId ? widgetById.get(activeId) : null;
+
   return (
-    <main className="mx-auto grid w-full max-w-7xl grid-cols-1 items-start gap-4 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:gap-5 lg:py-8">
-      {widgets.map(({ id, title, size, onPhone, bleed, Component }) => (
-        <section
-          key={id}
-          aria-label={title || undefined}
-          className={`${SPAN[size]} ${onPhone ? "" : "hidden lg:block"} ${
-            size === "full" ? "py-2" : bleed ? "card relative overflow-hidden p-0" : "card"
-          }`}
+    <main
+      // Bottom room so the Edit / Add widget buttons stay clear of a toast (e.g. "Removed … Undo").
+      className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-4 px-4 pt-6 pb-28 sm:px-6 lg:grid-cols-12 lg:gap-5 lg:pt-8"
+      data-editing={editing || undefined}
+    >
+      <section aria-label="Greeting" className="py-2 lg:col-span-12">
+        <greeting.Component />
+      </section>
+
+      {editing && <EditBar doneRef={doneRef} onAdd={openAdd} onDone={finish} />}
+
+      {layout.waiting ? (
+        // A signed-in device without a saved layout: wait for the synced one (no flash of the default).
+        <div className="min-h-[60vh] lg:col-span-12" aria-busy="true" />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={collision}
+          accessibility={{ announcements, screenReaderInstructions: { draggable: "" } }}
+          onDragStart={onDragStart}
+          onDragOver={onDragOver}
+          onDragEnd={onDragEnd}
+          onDragCancel={onDragCancel}
         >
-          {title && !bleed && <h2 className="mb-4 font-display text-lg font-bold">{title}</h2>}
-          <Component />
-        </section>
-      ))}
+          <SortableContext items={visibleIds} strategy={() => null}>
+            {shown.map((w) => (
+              <Tile
+                key={w.id}
+                widget={w}
+                span={spans.get(w.id) ?? 12}
+                editing={editing}
+                dragging={w.id === activeId}
+                helpId={helpId}
+                onHold={start}
+                onRemove={() => remove(w)}
+                onKeyDown={(e) => onTileKey(e, w)}
+              />
+            ))}
+          </SortableContext>
+          <DragOverlay dropAnimation={reduced ? null : { duration: 200, easing: "ease-out" }}>
+            {active ? <Copy node={copy} /> : null}
+          </DragOverlay>
+        </DndContext>
+      )}
+
+      {!layout.waiting && !shown.length && (
+        <Empty title="Your dashboard is empty" text="Add a widget to bring something back. Removing one never deletes its data." onAdd={openAdd} />
+      )}
+      {!layout.waiting && shown.length > 0 && !shown.some((w) => w.onPhone) && (
+        <Empty
+          className="lg:hidden"
+          title="Nothing for the phone yet"
+          text="Your widgets here are desktop only. Add one that shows on the phone."
+          onAdd={openAdd}
+        />
+      )}
+
+      {!layout.waiting && (
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-2 lg:col-span-12">
+          <button ref={editRef} type="button" className="btn inline-flex items-center gap-1.5 font-medium" aria-pressed={editing} onClick={editing ? finish : start}>
+            <GridIcon width={18} height={18} /> {editing ? "Done editing" : "Edit dashboard"}
+          </button>
+          <button type="button" className="btn inline-flex items-center gap-1.5 font-medium" aria-haspopup="dialog" onClick={(e) => openAdd(e.currentTarget)}>
+            <PlusIcon width={18} height={18} /> Add widget
+          </button>
+        </div>
+      )}
+
+      <p id={helpId} className="sr-only">
+        Drag to move, or use the arrow keys. Delete removes the widget.
+      </p>
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+
+      <SlidePanel
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Add widget"
+        closeLabel="Close add widget"
+        returnFocusRef={addOpener}
+        size="md"
+      >
+        <AddWidgetList />
+      </SlidePanel>
+
+      {removed && (
+        <Toast
+          id={removed.widget.id}
+          message={`Removed ${removed.widget.title}`}
+          actionLabel="Undo"
+          onAction={() => {
+            layout.save(removed.before);
+            focusNext.current = removed.widget.id;
+            setRemoved(null);
+          }}
+          onDismiss={() => setRemoved(null)}
+        />
+      )}
     </main>
+  );
+}
+
+interface TileProps {
+  widget: WidgetDefinition;
+  span: number;
+  editing: boolean;
+  dragging: boolean;
+  helpId: string;
+  onHold: () => void;
+  onRemove: () => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+}
+
+/** One widget's card. In edit mode its content is inert; the card is the drag handle. */
+function Tile({ widget, span, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
+  const { id, title, onPhone, bleed, Component } = widget;
+  const { setNodeRef, listeners } = useSortable({ id, disabled: !editing });
+  const hold = useHold(onHold, !editing);
+
+  // Bleed cards clip their content on the inner box, so the remove button can sit over the corner.
+  const card = bleed ? "card p-0" : "card";
+  return (
+    <section
+      ref={setNodeRef}
+      data-widget={id}
+      aria-label={title}
+      style={{ "--span": span } as CSSProperties}
+      className={`${card} relative flex-col lg:[grid-column:span_var(--span)/span_var(--span)] ${onPhone ? "flex" : "hidden lg:flex"} ${
+        editing ? "edit-tile cursor-grab touch-manipulation select-none" : ""
+      } ${dragging ? "drop-slot" : ""}`}
+      {...(editing
+        ? { ...listeners, tabIndex: 0, "aria-roledescription": "movable widget", "aria-describedby": helpId, onKeyDown }
+        : hold)}
+    >
+      {/* Inert while editing, and not hit-tested: presses go to the card (the drag handle), since an
+          inert element gets no mouse events at all. */}
+      <div className={`flex flex-1 flex-col ${bleed ? "overflow-hidden rounded-[inherit]" : ""} ${editing ? "pointer-events-none" : ""}`} inert={editing}>
+        {title && !bleed && <h2 className="mb-4 font-display text-lg font-bold">{title}</h2>}
+        <Component />
+      </div>
+      {editing && (
+        <button
+          type="button"
+          className="remove-btn"
+          aria-label={`Remove ${title}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+          onClick={onRemove}
+        >
+          <MinusIcon width={18} height={18} strokeWidth={2.5} />
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** The dragged card, as a copy of how it looked when picked up. */
+function Copy({ node }: { node: HTMLElement | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current && node) ref.current.replaceChildren(node);
+  }, [node]);
+  return <div ref={ref} aria-hidden="true" className="drag-copy size-full" />;
+}
+
+function EditBar({ onAdd, onDone, doneRef }: { onAdd: (el: HTMLElement) => void; onDone: () => void; doneRef: React.RefObject<HTMLButtonElement | null> }) {
+  return (
+    <div
+      data-edit-bar
+      className="sticky top-[max(0.5rem,env(safe-area-inset-top,0px))] z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface/95 px-4 py-2.5 shadow-lg backdrop-blur lg:col-span-12"
+    >
+      {/* Narrow screens: the text on its own line, buttons below on the right. */}
+      <p className="min-w-0 basis-full text-sm sm:basis-0 sm:flex-1">
+        <span className="font-semibold">Editing dashboard.</span> <span className="text-muted">Drag to reorder, or tap − to remove.</span>
+      </p>
+      <div className="ml-auto flex items-center gap-2">
+        <button type="button" className="btn inline-flex items-center gap-1.5 font-medium" aria-haspopup="dialog" onClick={(e) => onAdd(e.currentTarget)}>
+          <PlusIcon width={18} height={18} /> Add widget
+        </button>
+        <button ref={doneRef} type="button" className="btn btn-primary px-5 font-semibold" onClick={onDone}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Empty({ title, text, onAdd, className = "" }: { title: string; text: string; onAdd: (el: HTMLElement) => void; className?: string }) {
+  return (
+    <div className={`card grid justify-items-start gap-3 py-10 lg:col-span-12 ${className}`}>
+      <p className="font-display text-2xl font-bold">{title}</p>
+      <p className="text-muted">{text}</p>
+      <button type="button" className="btn btn-primary inline-flex items-center gap-1.5 font-medium" aria-haspopup="dialog" onClick={(e) => onAdd(e.currentTarget)}>
+        <PlusIcon width={18} height={18} /> Add widget
+      </button>
+    </div>
   );
 }

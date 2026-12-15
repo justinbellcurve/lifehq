@@ -107,7 +107,7 @@ export function TripWidget() {
 
   if (!now || !today) {
     return (
-      <div className="p-5">
+      <div className="flex-1 p-5">
         <Title />
         <div className="h-60" />
       </div>
@@ -125,7 +125,7 @@ export function TripWidget() {
   return (
     <>
       <div
-        className={`relative ${slide ? "cursor-pointer" : ""} ${showPhoto ? "theme-dark on-photo text-ink" : ""}`}
+        className={`relative flex flex-1 flex-col ${slide ? "cursor-pointer" : ""} ${showPhoto ? "theme-dark on-photo text-ink" : ""}`}
         data-theme={showPhoto ? "dark" : undefined}
         onClick={onCardClick}
         {...pause.handlers}
@@ -146,12 +146,13 @@ export function TripWidget() {
             {showPhoto && <div className={`absolute inset-0 ${OVERLAY}`} />}
           </div>
         )}
-        <div className="relative p-5">
+        <div className="relative flex flex-1 flex-col p-5">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <Title />
             {showPhoto && <PhotoCredit photo={photo} />}
           </div>
-          <div className="flex h-60 flex-col gap-3">
+          {/* At least 15rem; taller when a neighbour in the row is, with the footer at the bottom. */}
+          <div className="flex min-h-60 flex-1 flex-col gap-3">
             <div className="flex min-h-7 items-center justify-between gap-3">
               {slide ? (
                 <button

@@ -92,3 +92,34 @@ export const CalendarIcon = make(
     <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
   </>,
 );
+export const MinusIcon = make(<path d="M6 12h12" />);
+export const CheckCircleIcon = make(
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="m8.5 12.2 2.4 2.4 4.6-5" />
+  </>,
+);
+export const CloudSunIcon = make(
+  <>
+    <path d="M8 3.5v1.2M3.9 5.4l.9.9M2.5 9.5h1.2M12.1 5.4l-.9.9" />
+    <path d="M5.6 12.3A3.6 3.6 0 1 1 11.4 8" />
+    <path d="M8.5 19.5h9a3.5 3.5 0 0 0 .3-7 4.8 4.8 0 0 0-9.2 1.1A3 3 0 0 0 8.5 19.5Z" />
+  </>,
+);
+export const TrophyIcon = make(
+  <>
+    <path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0V4Z" />
+    <path d="M7.5 6H4.5a3 3 0 0 0 3 4M16.5 6h3a3 3 0 0 1-3 4M12 13.5V17M8.5 20h7M9.5 17h5" />
+  </>,
+);
+export const WaveIcon = make(
+  <path d="M7.5 11.5 5.6 9.6a1.4 1.4 0 0 1 2-2l3.4 3.4M9 8.3 7.9 7.2a1.4 1.4 0 0 1 2-2l4.7 4.7M12.4 7.4a1.4 1.4 0 0 1 2-2l3.2 3.2c2.7 2.7 2.4 6.6-.3 9.2-2.6 2.6-6.4 2.8-9-.1l-3.5-3.8a1.4 1.4 0 0 1 2-2l1.7 1.7" />,
+);
+export const GridIcon = make(
+  <>
+    <rect x="4" y="4" width="7" height="7" rx="1.5" />
+    <rect x="13" y="4" width="7" height="7" rx="1.5" />
+    <rect x="4" y="13" width="7" height="7" rx="1.5" />
+    <rect x="13" y="13" width="7" height="7" rx="1.5" />
+  </>,
+);

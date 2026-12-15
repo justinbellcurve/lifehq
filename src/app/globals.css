@@ -388,3 +388,93 @@ html:has(.slide-panel[open]) {
     display: none;
   }
 }
+
+/*
+ * Dashboard edit mode (Dashboard.tsx). Holding a widget: no text selection or iOS callout, and a
+ * slight press-in. Editing: each card is a drag handle with a remove button over its corner; the
+ * dragged card's place shows as a dashed slot; the copy under the pointer lifts.
+ */
+[data-holding],
+[data-holding] * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-holding] {
+    transform: scale(0.985);
+    transition: transform 500ms ease-out;
+  }
+}
+.edit-tile {
+  -webkit-touch-callout: none;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 35%, transparent);
+}
+.edit-tile:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.edit-tile:active {
+  cursor: grabbing;
+}
+.drop-slot {
+  border-style: dashed;
+  border-width: 2px;
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface));
+  box-shadow: none;
+}
+.drop-slot > * {
+  visibility: hidden;
+}
+.drag-copy {
+  cursor: grabbing;
+  border-radius: 1rem;
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.35);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drag-copy {
+    animation: lift 150ms ease-out forwards;
+  }
+}
+@keyframes lift {
+  to {
+    transform: scale(1.02);
+  }
+}
+.remove-btn {
+  position: absolute;
+  top: -0.6rem;
+  left: -0.6rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: var(--danger);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--bg);
+  cursor: pointer;
+}
+/* A 44px target around the small circle. */
+.remove-btn::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
+}
+.remove-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .remove-btn {
+    animation: pop-in 160ms ease-out;
+  }
+}
+@keyframes pop-in {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}

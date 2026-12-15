@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { AccountPanel } from "@/components/auth/AccountPanel";
-import { ContrastIcon, PlaneIcon, SignOutIcon, type Icon } from "@/components/icons";
+import { WidgetSettings, WidgetsValue } from "@/components/dashboard/WidgetList";
+import { ContrastIcon, GridIcon, PlaneIcon, SignOutIcon, type Icon } from "@/components/icons";
 import { HomeAirportSettings, HomeAirportValue } from "./HomeAirportSettings";
 import { ThemeSettings, ThemeValue } from "./ThemeSettings";
 
@@ -22,6 +23,7 @@ export type MenuItem = {
  */
 export const menuItems: MenuItem[] = [
   { id: "theme", label: "Theme", Icon: ContrastIcon, Value: ThemeValue, Panel: ThemeSettings },
+  { id: "widgets", label: "Widgets", Icon: GridIcon, Value: WidgetsValue, Panel: WidgetSettings },
   { id: "home-airport", label: "Home airports", Icon: PlaneIcon, Value: HomeAirportValue, Panel: HomeAirportSettings },
   { id: "account", label: "Sign out", Icon: SignOutIcon, Panel: AccountPanel, signedInOnly: true },
 ];

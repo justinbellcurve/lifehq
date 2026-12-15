@@ -85,7 +85,7 @@ export function SportsWidget() {
   return (
     <>
       <div
-        className={`on-team relative isolate overflow-hidden ${team ? "cursor-pointer" : ""}`}
+        className={`on-team relative isolate flex flex-1 flex-col overflow-hidden ${team ? "cursor-pointer" : ""}`}
         onClick={onCardClick}
         {...pause.handlers}
       >
@@ -93,12 +93,13 @@ export function SportsWidget() {
         {favorites.map((t) => (
           <TeamBackdrop key={teamKey(t)} team={t} className={`${CARD_FADE} ${t === team ? "opacity-100" : "opacity-0"}`} />
         ))}
-        <div className="relative p-5">
+        <div className="relative flex flex-1 flex-col p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="font-display text-lg font-bold">My teams</h2>
             {team && <span className="label">{leagueOf(team.league).short}</span>}
           </div>
-          <div className="flex h-60 flex-col gap-3">
+          {/* At least 15rem; taller when a neighbour in the row is, with the footer at the bottom. */}
+          <div className="flex min-h-60 flex-1 flex-col gap-3">
             <div className="min-h-0 flex-1">
               {!now ? null : team ? (
                 <TeamSlide key={teamKey(team)} team={team} now={now} />
