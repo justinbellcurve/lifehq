@@ -15,6 +15,7 @@
   --good: #2f8a55;
   --warn: #b9770e;
   --sun-fill: #f0a35a;
+  --danger: #c0392b;
   color-scheme: light;
 }
 
@@ -33,6 +34,7 @@
     --sun: #f0a35a;
     --good: #5cc48a;
     --warn: #e3b04b;
+    --danger: #f2786d;
     color-scheme: dark;
   }
 }
@@ -51,6 +53,7 @@
   --sun: #f0a35a;
   --good: #5cc48a;
   --warn: #e3b04b;
+  --danger: #f2786d;
   color-scheme: dark;
 }
 
@@ -75,6 +78,7 @@
   --color-sun-fill: var(--sun-fill);
   --color-good: var(--good);
   --color-warn: var(--warn);
+  --color-danger: var(--danger);
   --font-display: var(--font-display), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-code), ui-monospace, Menlo, monospace;
@@ -276,5 +280,110 @@ html:has(.slide-panel[open]) {
 @keyframes slide-in {
   from {
     opacity: 0;
+  }
+}
+
+/*
+ * Weather scenes (WeatherScene): sky, sun/moon, clouds, rain, snow, fog, wind and lightning in theme
+ * colours. Animations move only translate/opacity; with reduced motion the scene is a still picture.
+ */
+.wx-scene {
+  container-type: size;
+}
+/* Secondary text over a scene: closer to ink, so it stays readable on any sky. */
+.wx-on-scene {
+  --muted: color-mix(in oklab, var(--ink) 80%, var(--bg));
+}
+@keyframes wx-drift {
+  from {
+    translate: -5% 0;
+  }
+  to {
+    translate: 5% 0;
+  }
+}
+@keyframes wx-sweep {
+  from {
+    translate: -60cqw 0;
+  }
+  to {
+    translate: 160cqw 0;
+  }
+}
+@keyframes wx-fall {
+  from {
+    translate: 0 -100cqh;
+  }
+  to {
+    translate: 0 100cqh;
+  }
+}
+@keyframes wx-snow {
+  0% {
+    translate: 0 -100cqh;
+  }
+  25% {
+    translate: 6px -50cqh;
+  }
+  50% {
+    translate: -4px 0;
+  }
+  75% {
+    translate: 6px 50cqh;
+  }
+  100% {
+    translate: 0 100cqh;
+  }
+}
+@keyframes wx-twinkle {
+  50% {
+    opacity: 0.2;
+  }
+}
+@keyframes wx-glow {
+  50% {
+    scale: 1.06;
+  }
+}
+@keyframes wx-flash {
+  0%,
+  88%,
+  100% {
+    opacity: 0;
+  }
+  89% {
+    opacity: 0.6;
+  }
+  90% {
+    opacity: 0.08;
+  }
+  92% {
+    opacity: 0.45;
+  }
+  94% {
+    opacity: 0;
+  }
+}
+@keyframes wx-gust {
+  0% {
+    translate: -40cqw 0;
+    opacity: 0;
+  }
+  20%,
+  70% {
+    opacity: 0.8;
+  }
+  100% {
+    translate: 140cqw 0;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wx-scene *,
+  .wx-scene *::before {
+    animation: none !important;
+  }
+  .wx-scene .wx-flash {
+    display: none;
   }
 }

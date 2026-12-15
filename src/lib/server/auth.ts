@@ -16,4 +16,7 @@ export async function requireUser(request: Request): Promise<User | null> {
   return error ? null : data.user;
 }
 
+/** Supabase is set up: API routes then require sign-in. Without it (local-only dev) they're open. */
+export const authConfigured = () => !!(url && key);
+
 export const unauthorized = () => Response.json({ error: "Sign in to use this." }, { status: 401 });

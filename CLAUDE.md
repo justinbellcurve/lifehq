@@ -67,7 +67,14 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   or keyboard focus is in it): several current/upcoming trips cycle (`activeTrips`), else one trip's
   `citySegments` (connections aren't cities; a one-city trip shows that city via `mainPlace`). The overview header (`TripPhoto`) cycles cities too; `SlideDots` jump. Tapping the card opens the
   shown trip, so its buttons stop propagation.
-- Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn`;
+- Weather: `/api/weather?lat&lon` (`src/lib/server/weather.ts`) returns Open-Meteo current/hourly/8-day (cached
+  10–15 min per location with `use cache`) plus WeatherAPI.com alerts (`WEATHERAPI_KEY`, server-only, cached 15 min;
+  `alerts: null` if missing or failing). Pure logic (WMO code → `Condition`, alert severity/kind, local times) is in
+  `src/lib/weatherModel.ts`; `src/lib/weather.ts` has the shared client cache (`useWeather`), saved cities (synced
+  `weatherCities` key) and opt-in location (per device, never on load; Home from `config.home` otherwise). Order:
+  location/Home, today's trip city, saved A–Z. Icons and the animated sky: `src/components/weather/`.
+- Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
+- Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
   .btn-primary .btn-ghost .icon-btn .menu-row`. Destructive actions confirm with
   `ConfirmDialog` (never `window.confirm`) and can offer Undo via `Toast`. Date/time inputs use `DateTimeField`

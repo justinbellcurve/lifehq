@@ -17,6 +17,17 @@ interface Props {
 /** A brief message at the bottom of the screen with an optional action (e.g. Undo). */
 export function Toast({ id, message, actionLabel, onAction, onDismiss, duration = 5000 }: Props) {
   const [paused, setPaused] = useState(false);
+  // An open modal panel makes the rest of the page inert, so the toast goes inside it (else Undo
+  // couldn't be pressed). Chosen when the toast appears.
+  const [host, setHost] = useState<HTMLElement>(
+    () => [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter((d) => d.matches(":modal")).at(-1) ?? document.body,
+  );
+  useEffect(() => {
+    if (!(host instanceof HTMLDialogElement)) return;
+    const toBody = () => setHost(document.body); // the panel closed: keep showing the toast
+    host.addEventListener("close", toBody);
+    return () => host.removeEventListener("close", toBody);
+  }, [host]);
   const left = useRef(duration);
   const dismiss = useRef(onDismiss);
   useEffect(() => {
@@ -57,6 +68,6 @@ export function Toast({ id, message, actionLabel, onAction, onDismiss, duration 
         )}
       </div>
     </div>,
-    document.body,
+    host,
   );
 }

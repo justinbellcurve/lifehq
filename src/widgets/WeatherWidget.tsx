@@ -1,117 +1,260 @@
 "use client";
 
-import { config } from "@/config";
-import { describe, useForecast, type Forecast } from "@/lib/weather";
+import { useRef, useState, type MouseEvent } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@/components/icons";
+import { SlideDots } from "@/components/SlideDots";
+import { SlidePanel } from "@/components/SlidePanel";
+import { Toast } from "@/components/Toast";
+import { AlertIcon, WeatherIcon } from "@/components/weather/WeatherIcon";
+import { sceneTheme, WeatherScene } from "@/components/weather/WeatherScene";
 import { dayKey, useNow } from "@/lib/useNow";
-import {
-  datePart,
-  formatDay,
-  nextCityStop,
-  pickTrip,
-  placeLabel,
-  stopToday,
-  tripPhase,
-  useTrips,
-  type Place,
-} from "@/lib/trips";
+import { useTrips } from "@/lib/trips";
+import { useWeather, useWeatherEntries, type WeatherCity, type WeatherEntry } from "@/lib/weather";
+import { activeAlerts, clockAt, conditionLabel, currentCondition, deg, nextDays, severityLabel, wallTime } from "@/lib/weatherModel";
+import { AddCity } from "./weather/AddCity";
+import { CityDetail } from "./weather/CityDetail";
+import { CityList } from "./weather/CityList";
 
-const HOME: Place = {
-  name: config.home.city,
-  latitude: config.home.latitude,
-  longitude: config.home.longitude,
-  timezone: config.home.timezone,
-};
-
-/** Home weather, or during a trip: today's stop's city, plus the next city's forecast if different. */
+/**
+ * The glance: one city at a time over an illustrated sky for its weather. Current location (or
+ * Home) first, today's trip city next, then saved cities A–Z; arrows and dots move between them
+ * (no auto-cycling). Tapping the card opens that city's detail; "View cities" opens the list.
+ */
 export function WeatherWidget() {
   const now = useNow();
-  const { trips } = useTrips();
   const today = now ? dayKey(now) : null;
+  const { trips } = useTrips();
+  const { entries, location, add, remove, restore } = useWeatherEntries(trips, today);
 
-  const trip = today ? pickTrip(trips, today) : null;
-  const onTrip = !!(trip && today && tripPhase(trip, today) === "current");
-  const here = (onTrip && stopToday(trip!, today!)?.place) || null;
-  const next = here ? nextCityStop(trip!, today!, here) : undefined;
+  const [selected, setSelected] = useState<string | null>(null);
+  const index = Math.max(0, entries.findIndex((e) => e.id === selected));
+  const entry = entries[index];
 
-  const place = here ?? HOME;
+  const openerRef = useRef<HTMLElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [cityId, setCityId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removed, setRemoved] = useState<{ city: WeatherCity; index: number } | null>(null);
+  const panelEntry = entries.find((e) => e.id === cityId) ?? null;
+
+  function openPanel(opener: HTMLElement, view: { cityId: string | null; add?: boolean }) {
+    openerRef.current = opener;
+    setCityId(view.cityId);
+    setAdding(!!view.add);
+    setOpen(true);
+  }
+
+  function onCardClick(e: MouseEvent) {
+    if (!entry || (e.target as Element).closest("a, button")) return;
+    openPanel(e.currentTarget as HTMLElement, { cityId: entry.id });
+  }
+
+  function removeEntry(e: WeatherEntry) {
+    if (!e.savedId) return;
+    const r = remove(e.savedId);
+    if (r) setRemoved(r);
+    if (cityId === e.id) setCityId(null);
+  }
+
+  const step = (d: number) => setSelected(entries[(index + d + entries.length) % entries.length].id);
+
   return (
-    <div className="grid gap-5">
-      <CurrentWeather place={place} label={here ? placeLabel(here) : HOME.name} today={today} />
-      {next?.place && <NextCity place={next.place} from={datePart(next.start)} today={today!} />}
+    <>
+      {now && entry ? (
+        <Card
+          entry={entry}
+          now={now}
+          count={entries.length}
+          index={index}
+          names={entries.map((e) => e.name)}
+          onPick={(i) => setSelected(entries[i].id)}
+          onStep={step}
+          onClick={onCardClick}
+          onViewCities={(el) => openPanel(el, { cityId: null })}
+          onAddCity={(el) => openPanel(el, { cityId: null, add: true })}
+        />
+      ) : (
+        <div className="h-64 p-5">
+          <h2 className="font-display text-lg font-bold">Weather</h2>
+        </div>
+      )}
+
+      {now && (
+        <SlidePanel
+          open={open}
+          onClose={() => setOpen(false)}
+          title={panelEntry?.name ?? "Weather"}
+          back={panelEntry ? { label: "All cities", onClick: () => setCityId(null) } : undefined}
+          mainKey={panelEntry ? `city:${panelEntry.id}` : "list"}
+          closeLabel="Close weather"
+          returnFocusRef={openerRef}
+          size="md"
+          sub={
+            adding
+              ? {
+                  key: "add",
+                  title: "Add city",
+                  content: (
+                    <AddCity
+                      onAdd={(p) => {
+                        const id = add(p);
+                        setAdding(false);
+                        setCityId(id);
+                        setSelected(id);
+                      }}
+                    />
+                  ),
+                }
+              : null
+          }
+          onBack={() => setAdding(false)}
+        >
+          {panelEntry ? (
+            <CityDetail entry={panelEntry} now={now} onRemove={panelEntry.savedId ? () => removeEntry(panelEntry) : undefined} />
+          ) : (
+            <CityList entries={entries} now={now} location={location} onOpen={setCityId} onAdd={() => setAdding(true)} onRemove={removeEntry} />
+          )}
+        </SlidePanel>
+      )}
+
+      {removed && (
+        <Toast
+          id={removed.city.id}
+          message={`Stopped tracking ${removed.city.name}`}
+          actionLabel="Undo"
+          onAction={() => {
+            restore(removed.city, removed.index);
+            setRemoved(null);
+          }}
+          onDismiss={() => setRemoved(null)}
+        />
+      )}
+    </>
+  );
+}
+
+interface CardProps {
+  entry: WeatherEntry;
+  now: Date;
+  count: number;
+  index: number;
+  names: string[];
+  onPick: (i: number) => void;
+  onStep: (d: number) => void;
+  onClick: (e: MouseEvent) => void;
+  onViewCities: (el: HTMLElement) => void;
+  onAddCity: (el: HTMLElement) => void;
+}
+
+function Card({ entry, now, count, index, names, onPick, onStep, onClick, onViewCities, onAddCity }: CardProps) {
+  const { data, error } = useWeather(entry.coords);
+  const c = data?.current;
+  const condition = c ? currentCondition(c) : null;
+  const tz = entry.timezone ?? data?.timezone;
+  const today = tz ? wallTime(now, tz).slice(0, 10) : null;
+  const day = data && today ? nextDays(data.daily, today, 1)[0] : undefined;
+  const alerts = data ? activeAlerts(data.alerts, now.getTime()) : [];
+  const theme = sceneTheme(c?.isDay ?? true);
+
+  return (
+    <div
+      className={`@container relative flex min-h-64 cursor-pointer flex-col ${theme.className}`}
+      data-theme={"data-theme" in theme ? theme["data-theme"] : undefined}
+      onClick={onClick}
+    >
+      {condition && c && <WeatherScene condition={condition} isDay={c.isDay} />}
+      <div className="relative flex flex-1 flex-col gap-3 p-5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-bold">Weather</h2>
+            <p className="truncate text-sm text-muted">{[entry.detail, tz && clockAt(now, tz)].filter(Boolean).join(" · ")}</p>
+          </div>
+          {alerts[0] && (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-bg/70 py-1 pr-2.5 pl-1 text-sm font-medium">
+              <AlertIcon kind={alerts[0].kind} severity={alerts[0].severity} size={24} />
+              {severityLabel(alerts[0].severity)}
+              {alerts.length > 1 && ` +${alerts.length - 1}`}
+              <span className="sr-only">: {alerts.map((a) => a.title).join(", ")}</span>
+            </span>
+          )}
+        </div>
+
+        <div key={entry.id} className="flex flex-1 items-center justify-between gap-3 motion-safe:animate-[slide-in_400ms_ease-out]">
+          <div className="min-w-0">
+            <p className="truncate font-display text-2xl leading-tight font-bold">{entry.name}</p>
+            {c && condition ? (
+              <>
+                <p className="font-display text-6xl leading-none font-bold tabular-nums">{deg(c.temp)}</p>
+                <p className="mt-1 text-sm font-medium">
+                  {conditionLabel(condition, c.isDay, c.code)}
+                  {day && (
+                    <span className="text-muted tabular-nums">
+                      {" "}
+                      · H:{deg(day.max)} L:{deg(day.min)}
+                    </span>
+                  )}
+                </p>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-muted">{error ? "Couldn't load the weather. It tries again in a minute." : "Loading…"}</p>
+            )}
+          </div>
+          {condition && c && <WeatherIcon condition={condition} isDay={c.isDay} size={72} className="shrink-0 drop-shadow-sm" />}
+        </div>
+
+        {/* Narrow cards (phones): arrows and dots get their own row above the buttons. */}
+        <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-2">
+          <button
+            type="button"
+            className="btn-ghost -ml-2 min-h-11 font-medium whitespace-nowrap"
+            aria-haspopup="dialog"
+            onClick={(e) => {
+              e.stopPropagation();
+              onViewCities(e.currentTarget);
+            }}
+          >
+            View cities
+          </button>
+          {count > 1 && (
+            <div className="order-first flex w-full items-center justify-center @[22rem]:order-none @[22rem]:w-auto">
+              <button
+                type="button"
+                className="icon-btn size-9 text-ink"
+                aria-label="Previous city"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onStep(-1);
+                }}
+              >
+                <ChevronLeftIcon width={18} height={18} />
+              </button>
+              <SlideDots label="Cities" items={names} index={index} onPick={onPick} />
+              <button
+                type="button"
+                className="icon-btn size-9 text-ink"
+                aria-label="Next city"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onStep(1);
+                }}
+              >
+                <ChevronRightIcon width={18} height={18} />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="btn inline-flex items-center gap-1.5 bg-bg/70 py-1.5 font-medium whitespace-nowrap"
+            aria-haspopup="dialog"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAddCity(e.currentTarget);
+            }}
+          >
+            <PlusIcon width={18} height={18} /> Add city
+          </button>
+        </div>
+      </div>
     </div>
   );
-}
-
-function CurrentWeather({ place, label, today }: { place: Place; label: string; today: string | null }) {
-  const { data, error } = useForecast(place);
-  return (
-    <section aria-label={`Weather in ${label}`} className="grid gap-4">
-      <div>
-        <span className="label">{label}</span>
-        {data ? (
-          <>
-            <p className="font-display text-5xl font-bold tabular-nums">{Math.round(data.current.temperature_2m)}°</p>
-            <p className="text-sm text-muted">
-              {describe(data.current.weather_code)} · feels like {Math.round(data.current.apparent_temperature)}° · wind{" "}
-              {Math.round(data.current.wind_speed_10m)} km/h
-            </p>
-          </>
-        ) : (
-          <Status error={error} />
-        )}
-      </div>
-      {data && today && <Days data={data} from={nextDay(data, today)} />}
-    </section>
-  );
-}
-
-function NextCity({ place, from, today }: { place: Place; from: string; today: string }) {
-  const { data, error } = useForecast(place);
-  const start = from > today ? from : nextDay(data, today);
-  const inRange = data?.daily.time.includes(start);
-  return (
-    <section aria-label={`Forecast for ${place.name}`} className="grid gap-2 border-t border-line pt-4">
-      <p className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="label">Next · {place.name}</span>
-        <span className="text-sm text-muted">from {formatDay(from)}</span>
-      </p>
-      {!data ? (
-        <Status error={error} />
-      ) : inRange ? (
-        <Days data={data} from={start} />
-      ) : (
-        <p className="text-sm text-muted">The forecast covers 16 days; it&apos;ll show up closer to the date.</p>
-      )}
-    </section>
-  );
-}
-
-/** The first forecast day after `today` (forecast days are in the place's own time zone). */
-const nextDay = (data: Forecast | null, today: string) => data?.daily.time.find((t) => t > today) ?? today;
-
-function Days({ data, from }: { data: Forecast; from: string }) {
-  const start = data.daily.time.indexOf(from);
-  if (start < 0) return null;
-  const d = data.daily;
-  return (
-    <ul className="grid grid-cols-3 gap-2">
-      {d.time.slice(start, start + 3).map((t, j) => {
-        const i = start + j;
-        return (
-          <li key={t} className="grid gap-0.5 rounded-lg bg-sunk p-2 text-center">
-            <span className="label">{formatDay(t, { month: undefined, day: undefined })}</span>
-            <span className="text-sm">{describe(d.weather_code[i])}</span>
-            <span className="font-mono text-sm tabular-nums">
-              {Math.round(d.temperature_2m_max[i])}° / {Math.round(d.temperature_2m_min[i])}°
-            </span>
-            <span className="font-mono text-xs text-muted">{d.precipitation_probability_max[i]}% precip</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function Status({ error }: { error: boolean }) {
-  return <p className="text-sm text-muted">{error ? "Couldn't load the weather. It retries every 15 minutes." : "Loading…"}</p>;
 }
