@@ -22,6 +22,11 @@ interface Props {
   sub?: SubView | null;
   onBack?: () => void;
   size?: "sm" | "md";
+  /** A back button before the main title, for a main view one level down (e.g. a trip, back to the list). */
+  back?: { label: string; onClick: () => void };
+  backButtonRef?: RefObject<HTMLButtonElement | null>;
+  /** Changing it starts the main view fresh, scrolled to the top. */
+  mainKey?: string;
   children: ReactNode;
 }
 
@@ -30,7 +35,7 @@ interface Props {
  * Built on <dialog> + showModal(): the page behind is inert and Esc closes it natively.
  * Used by the app menu and the trip focus view.
  */
-export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, sub, onBack, size = "sm", children }: Props) {
+export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, sub, onBack, size = "sm", back, backButtonRef, mainKey, children }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
@@ -92,8 +97,13 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
     >
       <div className="relative h-full overflow-hidden">
         <div className="absolute inset-0 flex flex-col" inert={!!sub}>
-          <header className="flex items-center justify-between gap-2 py-3 pr-2 pl-4">
-            <h2 id={titleId} className="min-w-0 truncate font-display text-xl font-bold">
+          <header className={`flex items-center gap-1 py-3 pr-2 ${back ? "pl-2" : "pl-4"}`}>
+            {back && (
+              <button ref={backButtonRef} type="button" className="icon-btn" aria-label={back.label} onClick={back.onClick}>
+                <ChevronLeftIcon />
+              </button>
+            )}
+            <h2 id={titleId} className="min-w-0 flex-1 truncate font-display text-xl font-bold">
               {title}
             </h2>
             <button
@@ -106,7 +116,9 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
               <CloseIcon />
             </button>
           </header>
-          <div className="flex-1 overflow-y-auto px-2 pb-6">{children}</div>
+          <div key={mainKey} className="flex-1 overflow-y-auto px-2 pb-6">
+            {children}
+          </div>
         </div>
 
         <section

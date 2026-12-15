@@ -22,10 +22,10 @@ interface Props {
   onDelete?: () => void;
 }
 
-/** Add or edit one stop. Mounted fresh per stop (keyed by the caller). */
+/** Add or edit one stop. Mounted fresh per stop (keyed by the caller). New stops start on Flight. */
 export function StopForm({ stop, onSave, onDelete }: Props) {
   const id = useId();
-  const [type, setType] = useState<StopType>(stop?.type ?? "activity");
+  const [type, setType] = useState<StopType>(stop?.type ?? "flight");
   const [title, setTitle] = useState(stop?.title ?? "");
   const [from, setFrom] = useState(stop?.from ?? "");
   const [to, setTo] = useState(stop?.to ?? "");

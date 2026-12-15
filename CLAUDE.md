@@ -38,11 +38,17 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 - Focus views: `src/components/SlidePanel.tsx` is the one slide-in panel (dialog, focus, Esc/backdrop, a `sub`
   view with back button). The menu and the trip view use it; a widget's "card + focus view" should too.
 - Trips: `src/lib/trips.ts` holds the model (trips -> stops: flight/stay/activity, city + coordinates), `useTrips()`
-  and the pure date logic (`pickTrip`, `countdown`, `stopToday`...) shared by the trip card and weather.
+  and the pure date logic (`pickTrip`, `countdown`, `stopToday`, `tripSections`, `routeSummary`...) shared by the
+  trip card and weather. The trip panel's main view is the trips list (`TripList`) or one trip (Back to the list);
+  forms slide over it as sub-views.
   Cities come from Open-Meteo geocoding (`src/lib/geocode.ts`, `CityField`). Old single-trip data under the
   `trip` key is read through `migrateLegacy` until the first edit writes `trips`.
 - Trip files: `src/lib/tripFile.ts` validates and converts the Import / Export JSON (one trip; ISO times with
   UTC offsets). Real trips live in `/private/` (gitignored) or in storage; never copy them into `src/`.
+- City photos: `src/lib/cityPhoto.ts` (`useCityPhoto`) saves one Unsplash photo per city in the synced
+  `cityPhotos` key; `/api/city-photo` (search) and `/api/city-photo/download` (Unsplash's required download event)
+  are server-only, need a signed-in session (`src/lib/server/auth.ts`) and use `UNSPLASH_ACCESS_KEY` (never
+  `NEXT_PUBLIC_`). Images are hotlinked with plain `<img>` (not next/image), credited with `PhotoCredit`.
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
   .btn-primary .btn-ghost .icon-btn .menu-row`. Destructive actions confirm with

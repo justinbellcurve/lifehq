@@ -186,6 +186,42 @@ export function countdown(trip: Trip, today: string): string | null {
   return null;
 }
 
+export interface TripSection {
+  id: "now" | "upcoming" | "unscheduled" | "past";
+  title: string;
+  trips: Trip[];
+}
+
+/** Trips for the list: Now and Upcoming soonest first, then undated, then Past most recent first. Empty sections are left out. */
+export function tripSections(trips: Trip[], today: string): TripSection[] {
+  const of = (phase: TripPhase) => trips.filter((t) => tripPhase(t, today) === phase);
+  const start = (t: Trip) => tripDates(t)!.start;
+  const end = (t: Trip) => tripDates(t)!.end;
+  const sections: TripSection[] = [
+    { id: "now", title: "Now", trips: of("current").sort((a, b) => byKey(start(a), start(b))) },
+    { id: "upcoming", title: "Upcoming", trips: of("upcoming").sort((a, b) => byKey(start(a), start(b))) },
+    { id: "unscheduled", title: "No dates yet", trips: of("unscheduled") },
+    { id: "past", title: "Past", trips: of("past").sort((a, b) => byKey(end(b), end(a))) },
+  ];
+  return sections.filter((s) => s.trips.length);
+}
+
+/**
+ * "YYZ → SJO → PTY → MBJ": the flights' airports in order (code, else city). A trip without
+ * flights lists its stops' cities instead. Repeats in a row are merged.
+ */
+export function routeSummary(trip: Trip): string {
+  const stops = sortStops(trip.stops);
+  const flights = stops.filter((s) => s.type === "flight");
+  const points = flights.length
+    ? flights.flatMap((f) => [f.from || f.fromPlace?.name, f.to || f.place?.name])
+    : stops.map((s) => s.place?.name);
+  return points
+    .filter((p): p is string => !!p)
+    .filter((p, i, all) => i === 0 || p !== all[i - 1])
+    .join(" → ");
+}
+
 /** The next flight that hasn't landed yet (a date-only flight counts until the end of its day). */
 export function nextFlight(trip: Trip, now: Date): Stop | undefined {
   const landed = (s: Stop) => (s.end ? instant(s.end, s.endOffset) : instant(s.start, s.startOffset));
@@ -201,6 +237,15 @@ export function stopToday(trip: Trip, today: string): Stop | undefined {
   const placed = sortStops(trip.stops).filter((s) => s.start && s.place);
   const covering = placed.filter((s) => datePart(s.start) <= today && today <= lastDay(s));
   return covering.at(-1) ?? placed.filter((s) => datePart(s.start) <= today).at(-1);
+}
+
+/** The city a trip's photo shows: where it is today while it runs, else its first destination. */
+export function destinationPlace(trip: Trip, today: string): Place | null {
+  if (tripPhase(trip, today) === "current") {
+    const here = stopToday(trip, today)?.place;
+    if (here) return here;
+  }
+  return sortStops(trip.stops).find((s) => s.place)?.place ?? null;
 }
 
 /** The next stop after today that's in a different city. */

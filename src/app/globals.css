@@ -37,7 +37,9 @@
   }
 }
 
-:root[data-theme="dark"] {
+/* .theme-dark: a dark island inside either theme, e.g. text over a photo (add data-theme="dark" too, for dark:). */
+:root[data-theme="dark"],
+.theme-dark {
   --bg: #13201e;
   --surface: #1e2d2b;
   --sunk: #172523;
@@ -50,6 +52,11 @@
   --good: #5cc48a;
   --warn: #e3b04b;
   color-scheme: dark;
+}
+
+/* Text over a photo (with .theme-dark): brighter secondary text so it stays readable on any image. */
+.on-photo {
+  --muted: #c9d4d1;
 }
 
 /* `dark:` follows the chosen theme, not just the OS. */

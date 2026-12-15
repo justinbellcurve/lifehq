@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { CopyIcon, PencilIcon, PlusIcon, TrashIcon, UploadIcon } from "@/components/icons";
+import { CopyIcon, PencilIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import { daysBetween } from "@/lib/useNow";
 import { toTripFile } from "@/lib/tripFile";
 import { countdown, formatDay, formatRange, groupByDay, newId, tripDates, tripPhase, useTrips, type Trip } from "@/lib/trips";
+import { TripList } from "./TripList";
+import { TripPhoto } from "./TripPhoto";
 import { ImportTrip } from "./ImportTrip";
 import { StopForm } from "./StopForm";
 import { TripForm } from "./TripForm";
@@ -23,6 +25,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
+  /** The trip shown; null = the trips list. */
   tripId: string | null;
   onTripId: (id: string | null) => void;
   sub: TripSub;
@@ -32,11 +35,26 @@ interface Props {
   onDeleted: (trip: Trip, index: number) => void;
 }
 
-/** The trip focus view: full itinerary by day, with add / edit / delete for stops and trips. */
+/**
+ * The trip focus view. Main view: the trips list, or one trip's itinerary (Back returns to the list).
+ * Sub-views slide over it: new / edit trip, add / edit stop, import, export.
+ */
 export function TripPanel({ open, onClose, returnFocusRef, tripId, onTripId, sub, onSub, today, onDeleted }: Props) {
   const { trips, saveTrip, deleteTrip, saveStop, deleteStop } = useTrips();
   const [confirming, setConfirming] = useState<Trip | null>(null);
   const trip = trips.find((t) => t.id === tripId) ?? null;
+  const headerBackRef = useRef<HTMLButtonElement>(null);
+  const shownId = trip?.id ?? null;
+  const prevId = useRef(shownId);
+
+  // List -> trip: focus Back. Trip -> list: focus the row of the trip just left.
+  useEffect(() => {
+    const was = prevId.current;
+    prevId.current = shownId;
+    if (!open || sub || was === shownId) return;
+    if (shownId) headerBackRef.current?.focus();
+    else if (was) document.querySelector<HTMLElement>(`[data-trip-id="${was}"]`)?.focus();
+  }, [shownId, open, sub]);
   const back = () => onSub(null);
   const [exportNote, setExportNote] = useState("");
 
@@ -63,7 +81,7 @@ export function TripPanel({ open, onClose, returnFocusRef, tripId, onTripId, sub
                 const created: Trip = { id: newId(), title, stops: [] };
                 saveTrip(created);
                 onTripId(created.id);
-                back();
+                onSub({ kind: "stop" }); // straight on to the first stop (Flight selected)
               }}
             />
           ),
@@ -141,80 +159,49 @@ export function TripPanel({ open, onClose, returnFocusRef, tripId, onTripId, sub
         open={open}
         onClose={onClose}
         title={trip?.title ?? "Trips"}
+        back={trip ? { label: "All trips", onClick: () => onTripId(null) } : undefined}
+        backButtonRef={headerBackRef}
+        mainKey={trip ? `trip:${trip.id}` : "list"}
         closeLabel="Close trip"
         returnFocusRef={returnFocusRef}
         sub={subView}
         onBack={back}
         size="md"
       >
-        <div className="grid gap-4 px-2">
-          {trips.length > 1 && (
-            <div className="grid gap-1">
-              <label htmlFor="trip-picker" className="label">
-                Trip
-              </label>
-              <select id="trip-picker" className="field" value={trip?.id ?? ""} onChange={(e) => onTripId(e.target.value)}>
-                {trips.map((t) => {
-                  const d = tripDates(t);
-                  const phase = tripPhase(t, today);
-                  return (
-                    <option key={t.id} value={t.id}>
-                      {t.title}
-                      {d ? ` · ${formatDay(d.start, { weekday: undefined })}` : ""}
-                      {phase === "past" ? " (past)" : ""}
-                    </option>
-                  );
-                })}
-              </select>
+        {trip ? (
+          <div className="grid gap-4 px-2">
+            <TripPhoto trip={trip} today={today} />
+            <Summary trip={trip} today={today} />
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-primary inline-flex items-center gap-1.5" onClick={() => onSub({ kind: "stop" })}>
+                <PlusIcon width={18} height={18} /> Add stop
+              </button>
+              <button type="button" className="btn inline-flex items-center gap-1.5" onClick={() => onSub({ kind: "trip" })}>
+                <PencilIcon width={18} height={18} /> Edit trip
+              </button>
+              <button type="button" className="btn-ghost inline-flex min-h-11 items-center gap-1.5" onClick={() => exportTrip(trip)}>
+                <CopyIcon width={18} height={18} /> Export trip
+              </button>
             </div>
-          )}
-
-          {trip ? (
-            <>
-              <Summary trip={trip} today={today} />
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className="btn btn-primary inline-flex items-center gap-1.5" onClick={() => onSub({ kind: "stop" })}>
-                  <PlusIcon width={18} height={18} /> Add stop
-                </button>
-                <button type="button" className="btn inline-flex items-center gap-1.5" onClick={() => onSub({ kind: "trip" })}>
-                  <PencilIcon width={18} height={18} /> Edit trip
-                </button>
-                <button type="button" className="btn-ghost ml-auto" onClick={() => onSub({ kind: "trip", isNew: true })}>
-                  New trip
-                </button>
-              </div>
-              <div className="-mt-2 flex flex-wrap items-center gap-x-1 gap-y-1">
-                <button type="button" className="btn-ghost inline-flex min-h-11 items-center gap-1.5" onClick={() => onSub({ kind: "import" })}>
-                  <UploadIcon width={18} height={18} /> Import trip
-                </button>
-                <button type="button" className="btn-ghost inline-flex min-h-11 items-center gap-1.5" onClick={() => exportTrip(trip)}>
-                  <CopyIcon width={18} height={18} /> Export trip
-                </button>
-                <span role="status" className="text-sm text-good">
-                  {exportNote}
-                </span>
-              </div>
-              <Itinerary trip={trip} today={today} onEdit={(stopId) => onSub({ kind: "stop", stopId })} />
-              <div className="mt-4 border-t border-line pt-4">
-                <button type="button" className="btn btn-destructive" onClick={() => setConfirming(trip)}>
-                  <TrashIcon width={18} height={18} className="text-warn" /> Delete trip
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="grid justify-items-start gap-3 py-4">
-              <p className="text-muted">No trips yet. Name one, then add flights, stays and activities.</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className="btn btn-primary" onClick={() => onSub({ kind: "trip", isNew: true })}>
-                  Plan a trip
-                </button>
-                <button type="button" className="btn inline-flex items-center gap-1.5" onClick={() => onSub({ kind: "import" })}>
-                  <UploadIcon width={18} height={18} /> Import trip
-                </button>
-              </div>
+            <p role="status" className="-mt-2 text-sm text-good empty:hidden">
+              {exportNote}
+            </p>
+            <Itinerary trip={trip} today={today} onEdit={(stopId) => onSub({ kind: "stop", stopId })} />
+            <div className="mt-4 border-t border-line pt-4">
+              <button type="button" className="btn btn-destructive" onClick={() => setConfirming(trip)}>
+                <TrashIcon width={18} height={18} className="text-warn" /> Delete trip
+              </button>
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <TripList
+            trips={trips}
+            today={today}
+            onOpen={onTripId}
+            onNew={() => onSub({ kind: "trip", isNew: true })}
+            onImport={() => onSub({ kind: "import" })}
+          />
+        )}
       </SlidePanel>
       <ConfirmDialog
         open={!!confirming}

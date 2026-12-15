@@ -9,5 +9,7 @@ export interface WidgetDefinition {
   size: WidgetSize;
   /** Show in the phone "glance" view. Desktop shows everything. */
   onPhone: boolean;
+  /** The widget paints the whole card (e.g. a photo background) and renders its own title and padding. */
+  bleed?: boolean;
   Component: ComponentType;
 }

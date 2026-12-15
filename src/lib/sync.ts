@@ -119,16 +119,18 @@ export interface SyncState {
   status: SyncStatus;
   /** Local changes not in the cloud yet. */
   pending: number;
+  /** This device has pulled from the cloud since it loaded (or is local-only), so its cache is current. */
+  ready: boolean;
 }
 
-const SERVER_STATE: SyncState = { auth: "unknown", email: null, status: "synced", pending: 0 };
+const SERVER_STATE: SyncState = { auth: "unknown", email: null, status: "synced", pending: 0, ready: false };
 let state: SyncState | null = null;
 const stateListeners = new Set<() => void>();
 
 function initialState(): SyncState {
   // A device that was signed in shows the dashboard right away; the stored session confirms it.
   const auth: AuthState = !cloudEnabled ? "local" : getItem(USER) ? "signed-in" : "unknown";
-  return { auth, email: null, status: navigator.onLine ? "synced" : "offline", pending: pendingCount() };
+  return { auth, email: null, status: navigator.onLine ? "synced" : "offline", pending: pendingCount(), ready: auth === "local" };
 }
 
 function setState(patch: Partial<SyncState>) {
@@ -161,7 +163,7 @@ function start() {
   if (started) return;
   started = true;
   const sb = supabase();
-  if (!sb) return setState({ auth: "local" });
+  if (!sb) return setState({ auth: "local", ready: true });
 
   sb.auth.onAuthStateChange((event, session) => {
     // Supabase calls inside this callback can deadlock the auth lock; run them after it returns.
@@ -198,7 +200,7 @@ function onSession(sb: SupabaseClient, event: AuthChangeEvent, session: Session 
   setItem(USER, null);
   if (channel) void sb.removeChannel(channel);
   channel = channelUser = null;
-  setState({ auth: "signed-out" });
+  setState({ auth: "signed-out", ready: false });
 }
 
 function subscribeRealtime(sb: SupabaseClient, uid: string) {
@@ -267,6 +269,7 @@ function runSync(): Promise<void> {
             needPull = true;
             throw e;
           });
+          setState({ ready: true });
         }
         await push(sb, userId);
       }
@@ -340,6 +343,17 @@ export function write<T>(key: string, value: T | null) {
   writeMeta(m);
   setState({ pending: pendingCount(m) });
   requestSync(false, 300);
+}
+
+/** Read-modify-write one key from its latest stored value (not a render's possibly stale copy). */
+export function update<T>(key: string, fn: (current: T | null) => T | null) {
+  write(key, fn(parse(readRaw(key)) as T | null));
+}
+
+/** The signed-in user's access token, for calling LifeHQ's own API routes. */
+export async function accessToken(): Promise<string | null> {
+  const { data } = (await supabase()?.auth.getSession()) ?? { data: { session: null } };
+  return data.session?.access_token ?? null;
 }
 
 export async function signIn(email: string, password: string): Promise<string | null> {
