@@ -18,8 +18,12 @@ interface Props {
   closeLabel: string;
   /** Focused again when the panel closes (the button that opened it). */
   returnFocusRef: RefObject<HTMLElement | null>;
-  /** A second level that slides in on top, with a back button. */
-  sub?: SubView | null;
+  /**
+   * Levels that slide in on top, each with Back: one view, or a stack (deepest last), e.g.
+   * Menu > Widget settings > Weather. Only the top level is interactive.
+   */
+  sub?: SubView | SubView[] | null;
+  /** Back on any level: the owner drops the top level. */
   onBack?: () => void;
   size?: "sm" | "md";
   /** A back button before the main title, for a main view one level down (e.g. a trip, back to the list). */
@@ -30,32 +34,61 @@ interface Props {
   children: ReactNode;
 }
 
+interface Level {
+  sub: SubView;
+  /** A new number each time a level opens, so its content mounts fresh (no stale form state). */
+  gen: number;
+  open: boolean;
+}
+
 /*
  * The app's slide-in panel: from the right on desktop, full screen on phones.
  * Built on <dialog> + showModal(): the page behind is inert and Esc closes it natively.
- * Used by the app menu and the trip focus view.
+ * Used by the app menu and the trip, weather and sports focus views.
+ * Focus: opening a level focuses its Back; going back returns focus to what opened that level.
  */
 export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, sub, onBack, size = "sm", back, backButtonRef, mainKey, children }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const backRef = useRef<HTMLButtonElement>(null);
-  const subCloseRef = useRef<HTMLButtonElement>(null);
-  const subTrigger = useRef<HTMLElement | null>(null);
+  const backRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const subCloseRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  /** What opened each level (by depth), to focus again when it closes. */
+  const triggers = useRef<(HTMLElement | null)[]>([]);
   /** Set while opening straight into a sub-view, so the sub-view effect leaves focus on its close button. */
   const openedIntoSub = useRef(false);
   const titleId = useId();
   const subTitleId = useId();
 
-  // Keep the last sub-view rendered while it slides back out, and give each opening a new
-  // generation so its content mounts fresh (no stale form state from the previous visit).
-  const [shown, setShown] = useState<{ sub: SubView; gen: number; open: boolean } | null>(null);
-  if (sub && (!shown?.open || shown.sub.key !== sub.key)) setShown({ sub, gen: (shown?.gen ?? 0) + 1, open: true });
-  else if (!sub && shown?.open) setShown({ ...shown, open: false });
-  const shownSub = sub ?? shown?.sub ?? null;
-  const subKey = sub?.key ?? null;
-  const subKeyRef = useRef(subKey);
+  const stack = sub ? (Array.isArray(sub) ? sub : [sub]) : [];
+  const depth = stack.length;
+
+  // Keep closed levels rendered while they slide back out; a level that (re)opens gets a new generation.
+  const [levels, setLevels] = useState<Level[]>([]);
+  {
+    let gen = Math.max(0, ...levels.map((l) => l.gen));
+    let changed = false;
+    const next: Level[] = [];
+    for (let i = 0; i < Math.max(depth, levels.length); i++) {
+      const s = stack[i];
+      const l = levels[i];
+      if (s) {
+        if (l?.open && l.sub.key === s.key) next.push(l);
+        else {
+          next.push({ sub: s, gen: ++gen, open: true });
+          changed = true;
+        }
+      } else if (l) {
+        next.push(l.open ? { ...l, open: false } : l);
+        changed ||= l.open;
+      }
+    }
+    if (changed) setLevels(next);
+  }
+
+  const topKey = stack.at(-1)?.key ?? null;
+  const topRef = useRef({ depth, topKey });
   useEffect(() => {
-    subKeyRef.current = subKey;
+    topRef.current = { depth, topKey };
   });
 
   useEffect(() => {
@@ -63,31 +96,44 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
-      // Focus the close button of the view that's showing (the main view is inert under a sub-view).
-      openedIntoSub.current = !!subKeyRef.current;
-      (openedIntoSub.current ? subCloseRef : closeRef).current?.focus();
+      triggers.current = [];
+      // Focus the close button of the view that's showing (everything under the top level is inert).
+      const d = topRef.current.depth;
+      openedIntoSub.current = d > 0;
+      (d > 0 ? subCloseRefs.current[d - 1] : closeRef.current)?.focus();
     } else if (!open && dialog.open) {
       dialog.close();
     }
   }, [open]);
 
-  // Focus the back button when a sub-view opens; return to what opened it when it closes.
+  // A level opened: remember what opened it, focus its Back. A level closed: focus what opened it.
+  const prevDepth = useRef(depth);
   useEffect(() => {
-    if (!dialogRef.current?.open) return;
+    const was = prevDepth.current;
+    prevDepth.current = depth;
+    const dialog = dialogRef.current;
+    if (!dialog?.open) return;
     if (openedIntoSub.current) {
       openedIntoSub.current = false;
       return;
     }
-    if (subKey) {
-      if (!dialogRef.current.querySelector("[data-sub]")?.contains(document.activeElement))
-        subTrigger.current = document.activeElement as HTMLElement | null;
-      backRef.current?.focus();
-    } else {
-      const t = subTrigger.current;
-      (t?.isConnected && dialogRef.current.contains(t) ? t : closeRef.current)?.focus();
-      subTrigger.current = null;
+    const active = document.activeElement as HTMLElement | null;
+    if (depth > was) {
+      // Pushed (one or more levels): the opener is in the level below.
+      triggers.current[depth - 1] = active;
+      backRefs.current[depth - 1]?.focus();
+    } else if (depth < was) {
+      const t = triggers.current[depth];
+      triggers.current.length = depth;
+      const usable = t?.isConnected && dialog.contains(t) && !t.closest("[inert]");
+      (usable ? t : depth > 0 ? backRefs.current[depth - 1] : closeRef.current)?.focus();
+    } else if (depth > 0) {
+      // The top level was swapped for another (e.g. a list inside a sub-view). That can only start
+      // inside it (all below is inert), and its old content is gone, so keep the original opener.
+      triggers.current[depth - 1] ??= active;
+      backRefs.current[depth - 1]?.focus();
     }
-  }, [subKey]);
+  }, [depth, topKey]);
 
   function onBackdropClick(e: MouseEvent<HTMLDialogElement>) {
     if (e.target !== e.currentTarget) return;
@@ -109,7 +155,7 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
       onClick={onBackdropClick}
     >
       <div className="relative h-full overflow-hidden">
-        <div className="absolute inset-0 flex flex-col" inert={!!sub}>
+        <div className="absolute inset-0 flex flex-col" inert={depth > 0}>
           <header className={`flex items-center gap-1 py-3 pr-2 ${back ? "pl-2" : "pl-4"}`}>
             {back && (
               <button ref={backButtonRef} type="button" className="icon-btn" aria-label={back.label} onClick={back.onClick}>
@@ -134,28 +180,52 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
           </div>
         </div>
 
-        <section
-          data-sub
-          className={`slide-subpanel absolute inset-0 flex flex-col bg-bg ${sub ? "translate-x-0" : "translate-x-full"}`}
-          inert={!sub}
-          aria-labelledby={subTitleId}
-        >
-          <header className="flex items-center gap-1 px-2 py-3">
-            <button ref={backRef} type="button" className="icon-btn" aria-label="Back" onClick={onBack}>
-              <ChevronLeftIcon />
-            </button>
-            <h3 id={subTitleId} className="min-w-0 flex-1 truncate font-display text-xl font-bold">
-              {shownSub?.title}
-            </h3>
-            {/* Every level can close the whole drawer; Back goes up one level. */}
-            <button ref={subCloseRef} type="button" className="icon-btn" aria-label={closeLabel} onClick={() => dialogRef.current?.close()}>
-              <CloseIcon />
-            </button>
-          </header>
-          <div key={shown?.gen ?? 0} className="flex-1 overflow-y-auto px-2 pb-6">
-            {shownSub?.content}
-          </div>
-        </section>
+        {levels.map((level, i) => {
+          // Live content while open; the last seen while sliding out.
+          const view = (level.open && stack[i]) || level.sub;
+          const top = level.open && i === depth - 1;
+          return (
+            <section
+              key={i}
+              data-sub={i}
+              className={`slide-subpanel absolute inset-0 flex flex-col bg-bg ${level.open ? "translate-x-0" : "translate-x-full"}`}
+              inert={!top}
+              aria-labelledby={`${subTitleId}-${i}`}
+            >
+              <header className="flex items-center gap-1 px-2 py-3">
+                <button
+                  ref={(el) => {
+                    backRefs.current[i] = el;
+                  }}
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Back"
+                  onClick={onBack}
+                >
+                  <ChevronLeftIcon />
+                </button>
+                <h3 id={`${subTitleId}-${i}`} className="min-w-0 flex-1 truncate font-display text-xl font-bold">
+                  {view.title}
+                </h3>
+                {/* Every level can close the whole drawer; Back goes up one level. */}
+                <button
+                  ref={(el) => {
+                    subCloseRefs.current[i] = el;
+                  }}
+                  type="button"
+                  className="icon-btn"
+                  aria-label={closeLabel}
+                  onClick={() => dialogRef.current?.close()}
+                >
+                  <CloseIcon />
+                </button>
+              </header>
+              <div key={level.gen} className="flex-1 overflow-y-auto px-2 pb-6">
+                {view.content}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </dialog>
   );

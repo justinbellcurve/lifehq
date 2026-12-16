@@ -1,28 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { AirportField } from "@/components/AirportField";
 import { CloseIcon } from "@/components/icons";
 import { airportLabel, airportPlace, findAirport, useAirports, useHomeAirports } from "@/lib/airports";
 import { placeLabel, type Place } from "@/lib/trips";
 
-/** Shown next to "Home airports" in the menu list. */
-export function HomeAirportValue() {
-  return <>{useHomeAirports().codes.join(", ") || "Not set"}</>;
-}
-
-/** The Home airports sub-panel: trips start and end at these; the first is a new trip's default From. */
+/** The Trip widget's settings (Menu > Widget settings > Trip): home airports. Trips start and end at these; the first is a new trip's default From. */
 export function HomeAirportSettings() {
   const home = useHomeAirports();
   const list = useAirports(!home.places);
   const [query, setQuery] = useState("");
+  const headingId = useId();
   // Until saved, the defaults are codes: show them as airports once the list has loaded.
   const places: Place[] =
     home.places ?? (list ? home.codes.map((c) => findAirport(list, c)).filter((a) => !!a).map(airportPlace) : []);
 
   return (
-    <div className="grid gap-4 px-2">
-      <p className="text-sm text-muted">Trips start when you leave one of these and end when you land at one. The first is where new trips leave from.</p>
+    <section className="grid gap-4" aria-labelledby={headingId}>
+      <h4 id={headingId} className="font-display text-lg font-bold">
+        Home airports
+      </h4>
+      <p className="-mt-2 text-sm text-muted">Trips start when you leave one of these and end when you land at one. The first is where new trips leave from.</p>
       <ul className="grid gap-1" aria-label="Home airports">
         {places.map((p) => (
           <li key={p.iata} className="flex min-h-11 items-center gap-2 rounded-xl bg-sunk py-1 pr-1 pl-3">
@@ -51,6 +50,6 @@ export function HomeAirportSettings() {
         query={query}
         onQuery={setQuery}
       />
-    </div>
+    </section>
   );
 }

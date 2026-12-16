@@ -18,18 +18,24 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 ## How the code is organized
 - `src/widgets/` holds one client component per module. `registry.ts` is the home screen's default: order, title,
   one-line `description` and `Icon` (the widget lists), width (`full | wide | half | third` on a 12-column grid),
-  `onPhone` (shown in the one-column phone view; else labelled "Desktop only") and `fixed` (the greeting: always
+  optional `Settings` (the widget's own settings, e.g. Trip's home airports) and `fixed` (the greeting: always
   first, never moved or removed, as it holds the menu).
 - Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else: it shows up at the
-  end of everyone's dashboard. A widget's root should grow (`flex-1`): cards in a row share its height.
+  end of everyone's dashboard, and in Menu > Widget settings with Hide on mobile and Remove widget for free. A widget's root should grow (`flex-1`): cards in a row share its height.
 - `src/components/Dashboard.tsx` renders the desktop "wall" grid and phone "glance" layout, plus edit mode (hold a
   widget ~500 ms or "Edit dashboard"; Done/Esc): drag to reorder (dnd-kit core + sortable, order shown live and saved
   on drop; arrow keys move a focused widget), minus to remove with Undo, "Add widget" panel. Removing only hides a
-  widget, never its data. `src/lib/dashboard.ts` (pure): `resolveLayout` (saved order/hidden vs the registry:
-  unknown ids dropped, new ones appended), `packRows` (rows of 12; a short row's widgets are widened to fill),
-  `moveAmong` (a phone reorder keeps desktop-only widgets in place). The layout is the synced `dashboard` key
-  (`useDashboardLayout`; waits for the first pull instead of flashing the default). Menu > Widgets toggles each one
-  and resets to default (`src/components/dashboard/`).
+  widget, never its data. `src/lib/dashboard.ts` (pure): `resolveLayout` (saved order/hidden/phoneHidden vs the
+  registry: unknown ids dropped, new ones appended, a missing `phoneHidden` = none), `packRows` (rows of 12; a short
+  row's widgets are widened to fill), `moveAmong` (a phone reorder keeps widgets hidden on mobile in place),
+  `hideWidget`/`showWidget` (both clear that widget's Hide on mobile), `setPhoneHidden`. The layout is the synced
+  `dashboard` key `{ order, hidden, phoneHidden }`; every write goes through `useDashboardLayout().save` with all
+  three (Undo restores a `snapshot()`; Reset clears them). It waits for the first pull instead of flashing the
+  default. Below lg the Dashboard leaves out `phoneHidden` widgets; if that's all of them it says so and links to
+  Widget settings (`openMenuAt("widgets")`).
+- Menu > Widget settings (`src/components/dashboard/WidgetList.tsx`): the dashboard's widgets in order (a "Hidden
+  on mobile" pill), each opening its settings (registry `Settings`, Hide on mobile, Remove widget with Undo), then
+  Add widget (`AddWidgetList`) and Reset to default (Undo).
 - `src/lib/store.ts`: `useStored(key)` is the only way widgets persist data. Each key is one row in Supabase
   `user_data` (migration in `supabase/migrations/`), synced by `src/lib/sync.ts`: localStorage is the offline
   cache, Realtime + refetch on focus keep devices in step, last write wins on `updated_at`, and first sign-in
@@ -44,9 +50,12 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   script from `src/lib/themeScript.ts` sets `data-theme` on `<html>` before paint, so the root layout stays static
   (never read `cookies()` there). Use the `dark:` variant; it follows `data-theme`.
 - App menu: `src/components/menu/`. `menuItems.ts` is the menu's registry (label, icon, optional current `Value`,
-  sub-panel `Panel`); add a setting or module page = a panel component + one entry there.
+  sub-panel `Panel`); add a setting or module page = a panel component + one entry there. A panel goes deeper
+  with `useMenuNav().push/pop` (`menuNav.ts`); a widget's settings belong in its registry `Settings`, not here.
 - Focus views: `src/components/SlidePanel.tsx` is the one slide-in panel (dialog, focus, Esc/backdrop, a `sub`
-  view with Back plus the same X: X closes the whole drawer at every level, Back goes up one). The menu and the trip view use it; a widget's "card + focus view" should too.
+  view, or a stack of them (deepest last), each with Back plus the same X: X closes the whole drawer at every level,
+  Back goes up one, focus returns to what opened the level). The menu and the trip, weather and sports views use
+  it; a widget's "card + focus view" should too.
 - Trips: `src/lib/trips.ts` holds the model (trips -> stops: flight/stay/activity, city + coordinates), `useTrips()`
   and the pure date logic (`pickTrip`, `countdown`, `stopToday`, `tripSections`, `routeSummary`...) shared by the
   trip card and weather. The trip panel's main view is the trips list (`TripList`) or one trip (Back to the list);
@@ -58,7 +67,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   lazily by `src/lib/airports.ts`. Flights pick airports with `AirportField`, which stores the airport's city as the
   stop's place plus `iata`/`airport`; `useAirportMatching` fills that in for saved codes, and unknown codes are
   flagged on the stop. Rows carry an IANA zone (from mwgg/Airports, MIT; `src/lib/tz.ts` turns wall times into
-  offsets). Home airports are the synced `homeAirports` list (menu setting; default `config.homeAirports`).
+  offsets). Home airports are the synced `homeAirports` list (Trip widget settings; default `config.homeAirports`).
 - Flighty import: `src/lib/flighty.ts` parses the CSV in the browser (never uploaded or committed), groups flights
   into trips (leave home → land home; unchained 7+ day gaps split; connections < 12 h aren't destinations), and
   dedupes by Flighty ID (stop id `flighty-<id>`, refreshed on re-import) or flight number + date; the preview is

@@ -5,21 +5,23 @@ import { CheckInWidget } from "./CheckInWidget";
 import { WeatherWidget } from "./WeatherWidget";
 import { TripWidget } from "./TripWidget";
 import { SportsWidget } from "./SportsWidget";
+import { HomeAirportSettings } from "./trip/HomeAirportSettings";
 
 /**
  * Every module on the home screen. Order here = the default order (each person can reorder, remove
  * and add back; see src/lib/dashboard.ts). A widget new here shows up at the end for everyone.
- * New feature = new component in src/widgets + one entry below.
+ * New feature = new component in src/widgets + one entry below (optional `Settings` for its own
+ * settings; Hide on mobile and Remove come free).
  */
 export const widgets: WidgetDefinition[] = [
-  { id: "greeting", title: "Greeting", description: "Date, time and the menu.", Icon: WaveIcon, size: "full", onPhone: true, fixed: true, Component: GreetingWidget },
+  { id: "greeting", title: "Greeting", description: "Date, time and the menu.", Icon: WaveIcon, size: "full", fixed: true, Component: GreetingWidget },
   {
     id: "checkin",
     title: "Today's check-in",
     description: "Mood, energy, gym and your top 3 for the day.",
     Icon: CheckCircleIcon,
     size: "wide",
-    onPhone: true,
+   
     Component: CheckInWidget,
   },
   {
@@ -28,18 +30,18 @@ export const widgets: WidgetDefinition[] = [
     description: "Now and the week ahead, for home, your trip and saved cities.",
     Icon: CloudSunIcon,
     size: "third",
-    onPhone: true,
+   
     bleed: true,
     Component: WeatherWidget,
   },
-  { id: "trip", title: "Trip", description: "Countdown to your next trip, its flights and cities.", Icon: PlaneIcon, size: "half", onPhone: true, bleed: true, Component: TripWidget },
+  { id: "trip", title: "Trip", description: "Countdown to your next trip, its flights and cities.", Icon: PlaneIcon, size: "half", bleed: true, Component: TripWidget, Settings: HomeAirportSettings },
   {
     id: "sports",
     title: "My teams",
     description: "Live scores, next games and results for your teams.",
     Icon: TrophyIcon,
     size: "half",
-    onPhone: true,
+   
     bleed: true,
     Component: SportsWidget,
   },

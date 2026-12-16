@@ -9,10 +9,12 @@ export type WidgetSize = "full" | "wide" | "half" | "third";
 export const COLUMNS = 12;
 export const SIZE_SPAN: Record<WidgetSize, number> = { full: 12, wide: 8, half: 6, third: 4 };
 
-/** The synced `dashboard` key: the order of the widgets and the ones taken off. */
+/** The synced `dashboard` key: the order of the widgets, the ones taken off, and the ones kept off phones. */
 export interface SavedLayout {
   order: string[];
   hidden: string[];
+  /** On the dashboard, but not in the phone view. Layouts saved before this existed have none. */
+  phoneHidden: string[];
 }
 
 export const LAYOUT_KEY = "dashboard";
@@ -30,10 +32,11 @@ export function resolveLayout(saved: SavedLayout | null | undefined, ids: readon
   };
   const order = keep(saved?.order);
   const hidden = keep(saved?.hidden);
+  const phoneHidden = keep(saved?.phoneHidden);
   // New widgets (and any the order lost) go at the end; a hidden one stays hidden.
   for (const id of ids) if (!order.includes(id)) order.push(id);
   const off = new Set(hidden);
-  return { order, hidden, shown: order.filter((id) => !off.has(id)) };
+  return { order, hidden, phoneHidden, shown: order.filter((id) => !off.has(id)) };
 }
 
 /**
@@ -77,12 +80,29 @@ export function moveAmong(order: readonly string[], visible: readonly string[], 
   return order.map((id) => (show.has(id) ? moved[i++] : id));
 }
 
-/** Takes a widget off (its data stays: this only hides it). */
-export function hideWidget(layout: { order: string[]; hidden: string[] }, id: string): SavedLayout {
-  return { order: [...layout.order], hidden: layout.hidden.includes(id) ? [...layout.hidden] : [...layout.hidden, id] };
+/**
+ * Takes a widget off (its data stays: this only hides it). Its "hide on mobile" goes too, so adding it
+ * back starts fresh; Undo restores the whole layout from before.
+ */
+export function hideWidget(layout: SavedLayout, id: string): SavedLayout {
+  return {
+    order: [...layout.order],
+    hidden: layout.hidden.includes(id) ? [...layout.hidden] : [...layout.hidden, id],
+    phoneHidden: layout.phoneHidden.filter((p) => p !== id),
+  };
 }
 
-/** Puts a widget back, at the end. */
-export function showWidget(layout: { order: string[]; hidden: string[] }, id: string): SavedLayout {
-  return { order: [...layout.order.filter((o) => o !== id), id], hidden: layout.hidden.filter((h) => h !== id) };
+/** Puts a widget back, at the end, shown on phones too. */
+export function showWidget(layout: SavedLayout, id: string): SavedLayout {
+  return {
+    order: [...layout.order.filter((o) => o !== id), id],
+    hidden: layout.hidden.filter((h) => h !== id),
+    phoneHidden: layout.phoneHidden.filter((p) => p !== id),
+  };
+}
+
+/** Keeps a widget off (or puts it back on) the phone view; desktop always shows it. */
+export function setPhoneHidden(layout: SavedLayout, id: string, off: boolean): SavedLayout {
+  const rest = layout.phoneHidden.filter((p) => p !== id);
+  return { order: [...layout.order], hidden: [...layout.hidden], phoneHidden: off ? [...rest, id] : rest };
 }

@@ -1,22 +1,41 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRightIcon, MenuIcon } from "@/components/icons";
-import { SlidePanel } from "@/components/SlidePanel";
+import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import { useSyncState } from "@/lib/store";
 import { menuItems } from "./menuItems";
+import { MenuNavContext, onOpenMenu, type MenuNav } from "./menuNav";
 
-/** Hamburger button + the app menu (items from menuItems.ts, each with a sub-panel). */
+/**
+ * Hamburger button + the app menu (items from menuItems.ts, each with a sub-panel). A panel can go
+ * deeper with `useMenuNav().push` (e.g. Widget settings > Weather); Back goes up one level.
+ */
 export function AppMenu() {
   const openerRef = useRef<HTMLButtonElement>(null);
+  const returnRef = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [itemId, setItemId] = useState<string | null>(null);
+  /** Levels below the item's panel. */
+  const [deeper, setDeeper] = useState<SubView[]>([]);
   const { auth } = useSyncState();
   const items = menuItems.filter((i) => !i.signedInOnly || auth === "signed-in");
   const item = items.find((i) => i.id === itemId);
 
+  const nav = useMemo<MenuNav>(() => ({ push: (v) => setDeeper((d) => [...d, v]), pop: () => setDeeper((d) => d.slice(0, -1)) }), []);
+
+  function openAt(id: string | null, opener: HTMLElement | null) {
+    returnRef.current = opener;
+    setItemId(id);
+    setDeeper([]);
+    setOpen(true);
+  }
+
+  // Elsewhere in the app can open the menu at an item (e.g. the dashboard's empty state).
+  useEffect(() => onOpenMenu((id, opener) => openAt(id, opener ?? openerRef.current)), []);
+
   return (
-    <>
+    <MenuNavContext.Provider value={nav}>
       <button
         ref={openerRef}
         type="button"
@@ -24,10 +43,7 @@ export function AppMenu() {
         aria-label="Open menu"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => {
-          setItemId(null);
-          setOpen(true);
-        }}
+        onClick={() => openAt(null, openerRef.current)}
       >
         <MenuIcon />
       </button>
@@ -37,9 +53,9 @@ export function AppMenu() {
         onClose={() => setOpen(false)}
         title="Menu"
         closeLabel="Close menu"
-        returnFocusRef={openerRef}
-        sub={item ? { key: item.id, title: item.label, content: <item.Panel /> } : null}
-        onBack={() => setItemId(null)}
+        returnFocusRef={returnRef}
+        sub={item ? [{ key: item.id, title: item.label, content: <item.Panel /> }, ...deeper] : null}
+        onBack={() => (deeper.length ? nav.pop() : setItemId(null))}
       >
         <nav aria-label="Settings">
           <ul className="grid gap-1">
@@ -60,6 +76,6 @@ export function AppMenu() {
           </ul>
         </nav>
       </SlidePanel>
-    </>
+    </MenuNavContext.Provider>
   );
 }

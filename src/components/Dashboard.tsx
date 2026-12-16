@@ -21,6 +21,7 @@ import { AddWidgetList } from "@/components/dashboard/WidgetList";
 import { useHold } from "@/components/dashboard/useHold";
 import { useDashboardLayout, useIsDesktop, useReducedMotion } from "@/components/dashboard/useDashboardLayout";
 import { GridIcon, MinusIcon, PlusIcon } from "@/components/icons";
+import { openMenuAt } from "@/components/menu/menuNav";
 import { SlidePanel } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
 import { moveAmong, packRows, type SavedLayout } from "@/lib/dashboard";
@@ -29,8 +30,8 @@ import type { WidgetDefinition } from "@/widgets/types";
 
 /*
  * Desktop "wall": a 12-column grid; each row is packed and widened to full width (packRows), and the
- * widgets in a row share its height. Phone "glance": one column at natural heights, onPhone widgets
- * only. Edit mode (hold a widget, or "Edit dashboard"): drag to reorder, minus to remove (Undo),
+ * widgets in a row share its height. Phone "glance": one column at natural heights, without the
+ * widgets hidden on mobile (Menu > Widget settings). Edit mode (hold a widget, or "Edit dashboard"): drag to reorder, minus to remove (Undo),
  * Add widget for the rest. The greeting stays first: it holds the menu.
  */
 
@@ -67,9 +68,10 @@ export function Dashboard() {
 
   const order = dragOrder ?? layout.order;
   const hidden = new Set(layout.hidden);
+  const phoneHidden = new Set(layout.phoneHidden);
   const shown = order.filter((id) => !hidden.has(id)).map((id) => widgetById.get(id)!);
-  // The ones this screen shows (the phone leaves out desktop-only widgets, which keep their place).
-  const visible = desktop ? shown : shown.filter((w) => w.onPhone);
+  // The ones this screen shows (the phone leaves out widgets hidden on mobile, which keep their place).
+  const visible = desktop ? shown : shown.filter((w) => !phoneHidden.has(w.id));
   const visibleIds = visible.map((w) => w.id);
   const spans = new Map(packRows(shown).map((p) => [p.item.id, p.span]));
 
@@ -113,7 +115,7 @@ export function Dashboard() {
   }
 
   function remove(w: WidgetDefinition) {
-    const before = { order: layout.order, hidden: layout.hidden };
+    const before = layout.snapshot();
     const i = visibleIds.indexOf(w.id);
     focusNext.current = visibleIds[i + 1] ?? visibleIds[i - 1] ?? "done";
     layout.remove(w.id);
@@ -218,6 +220,7 @@ export function Dashboard() {
               <Tile
                 key={w.id}
                 widget={w}
+                phoneHidden={phoneHidden.has(w.id)}
                 span={spans.get(w.id) ?? 12}
                 editing={editing}
                 dragging={w.id === activeId}
@@ -237,13 +240,19 @@ export function Dashboard() {
       {!layout.waiting && !shown.length && (
         <Empty title="Your dashboard is empty" text="Add a widget to bring something back. Removing one never deletes its data." onAdd={openAdd} />
       )}
-      {!layout.waiting && shown.length > 0 && !shown.some((w) => w.onPhone) && (
-        <Empty
-          className="lg:hidden"
-          title="Nothing for the phone yet"
-          text="Your widgets here are desktop only. Add one that shows on the phone."
-          onAdd={openAdd}
-        />
+      {!layout.waiting && shown.length > 0 && shown.every((w) => phoneHidden.has(w.id)) && (
+        <div className="card grid justify-items-start gap-3 py-10 lg:hidden">
+          <p className="font-display text-2xl font-bold">Every widget is hidden on mobile</p>
+          <p className="text-muted">They still show on desktop. Turn off &ldquo;Hide on mobile&rdquo; for any you want here.</p>
+          <button
+            type="button"
+            className="btn btn-primary inline-flex items-center gap-1.5 font-medium"
+            aria-haspopup="dialog"
+            onClick={(e) => openMenuAt("widgets", e.currentTarget)}
+          >
+            <GridIcon width={18} height={18} /> Widget settings
+          </button>
+        </div>
       )}
 
       {!layout.waiting && (
@@ -294,6 +303,8 @@ export function Dashboard() {
 
 interface TileProps {
   widget: WidgetDefinition;
+  /** Left out of the phone view (still on desktop). */
+  phoneHidden: boolean;
   span: number;
   editing: boolean;
   dragging: boolean;
@@ -304,8 +315,8 @@ interface TileProps {
 }
 
 /** One widget's card. In edit mode its content is inert; the card is the drag handle. */
-function Tile({ widget, span, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
-  const { id, title, onPhone, bleed, Component } = widget;
+function Tile({ widget, phoneHidden, span, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
+  const { id, title, bleed, Component } = widget;
   const { setNodeRef, listeners } = useSortable({ id, disabled: !editing });
   const hold = useHold(onHold, !editing);
 
@@ -317,7 +328,7 @@ function Tile({ widget, span, editing, dragging, helpId, onHold, onRemove, onKey
       data-widget={id}
       aria-label={title}
       style={{ "--span": span } as CSSProperties}
-      className={`${card} relative flex-col lg:[grid-column:span_var(--span)/span_var(--span)] ${onPhone ? "flex" : "hidden lg:flex"} ${
+      className={`${card} relative flex-col lg:[grid-column:span_var(--span)/span_var(--span)] ${phoneHidden ? "hidden lg:flex" : "flex"} ${
         editing ? "edit-tile cursor-grab touch-manipulation select-none" : ""
       } ${dragging ? "drop-slot" : ""}`}
       {...(editing
@@ -379,9 +390,9 @@ function EditBar({ onAdd, onDone, doneRef }: { onAdd: (el: HTMLElement) => void;
   );
 }
 
-function Empty({ title, text, onAdd, className = "" }: { title: string; text: string; onAdd: (el: HTMLElement) => void; className?: string }) {
+function Empty({ title, text, onAdd }: { title: string; text: string; onAdd: (el: HTMLElement) => void }) {
   return (
-    <div className={`card grid justify-items-start gap-3 py-10 lg:col-span-12 ${className}`}>
+    <div className="card grid justify-items-start gap-3 py-10 lg:col-span-12">
       <p className="font-display text-2xl font-bold">{title}</p>
       <p className="text-muted">{text}</p>
       <button type="button" className="btn btn-primary inline-flex items-center gap-1.5 font-medium" aria-haspopup="dialog" onClick={(e) => onAdd(e.currentTarget)}>
