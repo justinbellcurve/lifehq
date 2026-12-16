@@ -2,7 +2,7 @@
 
 import { useRef, useState, type MouseEvent } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@/components/icons";
-import { SlideDots } from "@/components/SlideDots";
+import { CappedDots } from "@/components/CappedDots";
 import { SlidePanel } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
 import { AlertIcon, WeatherIcon } from "@/components/weather/WeatherIcon";
@@ -67,7 +67,6 @@ export function WeatherWidget() {
           count={entries.length}
           index={index}
           names={entries.map((e) => e.name)}
-          onPick={(i) => setSelected(entries[i].id)}
           onStep={step}
           onClick={onCardClick}
           onViewCities={(el) => openPanel(el, { cityId: null })}
@@ -139,14 +138,13 @@ interface CardProps {
   count: number;
   index: number;
   names: string[];
-  onPick: (i: number) => void;
   onStep: (d: number) => void;
   onClick: (e: MouseEvent) => void;
   onViewCities: (el: HTMLElement) => void;
   onAddCity: (el: HTMLElement) => void;
 }
 
-function Card({ entry, now, count, index, names, onPick, onStep, onClick, onViewCities, onAddCity }: CardProps) {
+function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, onAddCity }: CardProps) {
   const { data, error } = useWeather(entry.coords);
   const c = data?.current;
   const condition = c ? currentCondition(c) : null;
@@ -202,8 +200,9 @@ function Card({ entry, now, count, index, names, onPick, onStep, onClick, onView
           {condition && c && <WeatherIcon condition={condition} isDay={c.isDay} size={72} className="shrink-0 drop-shadow-sm" />}
         </div>
 
-        {/* Narrow cards (phones): arrows and dots get their own row above the buttons. */}
-        <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-2">
+        {/* Phones: arrows and dots get their own row above the buttons when the card is narrow. Desktop:
+            always one line; a narrow card shrinks "Add city" to its + icon. */}
+        <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-2 lg:flex-nowrap lg:gap-x-1">
           <button
             type="button"
             className="btn-ghost -ml-2 min-h-11 font-medium whitespace-nowrap"
@@ -216,10 +215,10 @@ function Card({ entry, now, count, index, names, onPick, onStep, onClick, onView
             View cities
           </button>
           {count > 1 && (
-            <div className="order-first flex w-full items-center justify-center @[22rem]:order-none @[22rem]:w-auto">
+            <div className="order-first flex w-full items-center justify-center @[25rem]:order-none @[25rem]:w-auto lg:order-none lg:w-auto">
               <button
                 type="button"
-                className="icon-btn size-9 text-ink"
+                className="icon-btn size-9 text-ink lg:size-8"
                 aria-label="Previous city"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -228,10 +227,10 @@ function Card({ entry, now, count, index, names, onPick, onStep, onClick, onView
               >
                 <ChevronLeftIcon width={18} height={18} />
               </button>
-              <SlideDots label="Cities" items={names} index={index} onPick={onPick} />
+              <CappedDots items={names} index={index} />
               <button
                 type="button"
-                className="icon-btn size-9 text-ink"
+                className="icon-btn size-9 text-ink lg:size-8"
                 aria-label="Next city"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -244,14 +243,16 @@ function Card({ entry, now, count, index, names, onPick, onStep, onClick, onView
           )}
           <button
             type="button"
-            className="btn inline-flex items-center gap-1.5 bg-bg/70 py-1.5 font-medium whitespace-nowrap"
+            className="btn inline-flex shrink-0 items-center gap-1.5 bg-bg/70 py-1.5 font-medium whitespace-nowrap lg:@max-[24rem]:px-2.5"
+            aria-label="Add city"
             aria-haspopup="dialog"
             onClick={(e) => {
               e.stopPropagation();
               onAddCity(e.currentTarget);
             }}
           >
-            <PlusIcon width={18} height={18} /> Add city
+            <PlusIcon width={18} height={18} />
+            <span className="lg:@max-[24rem]:hidden">Add city</span>
           </button>
         </div>
       </div>

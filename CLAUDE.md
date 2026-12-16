@@ -84,6 +84,9 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   `src/lib/weatherModel.ts`; `src/lib/weather.ts` has the shared client cache (`useWeather`), saved cities (synced
   `weatherCities` key) and opt-in location (per device, never on load; Home from `config.home` otherwise). Order:
   location/Home, today's trip city, saved A–Z. Icons and the animated sky: `src/components/weather/`.
+  The card's footer uses `CappedDots` (display only, never more than 4 dots + an ellipsis, so its width is fixed;
+  the arrows cycle): one line from lg up (a narrow card shrinks "Add city" to its + icon); on phones the arrows
+  and dots get their own row. `SlideDots` (tappable) stays on the trip and sports cards.
 - Sports ("My teams"): one `SportsProvider` per source (`src/lib/server/sports/`: teams, schedule, live), chosen per
   league in `providerFor` (ESPN's site API for NHL/NBA/MLB/NFL/MLS/WNBA; TheSportsDB free key for CFL, by ID only,
   rate-limited, rounds cached and shared; HockeyTech for the PWHL with `HOCKEYTECH_KEY`, server-only, else
