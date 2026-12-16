@@ -39,7 +39,7 @@ export const widgets: WidgetDefinition[] = [
     description: "Live scores, next games and results for your teams.",
     Icon: TrophyIcon,
     size: "half",
-    onPhone: false,
+    onPhone: true,
     bleed: true,
     Component: SportsWidget,
   },

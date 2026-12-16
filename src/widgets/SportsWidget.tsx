@@ -63,9 +63,10 @@ export function SportsWidget() {
     if (overview === key) setOverview(null);
   }
 
-  const button = (label: ReactNode, onClick: (el: HTMLElement) => void, primary = false) => (
+  const button = (label: ReactNode, onClick: (el: HTMLElement) => void, primary = false, ariaLabel?: string) => (
     <button
       type="button"
+      aria-label={ariaLabel}
       className={
         primary
           ? "btn btn-primary mr-2 inline-flex items-center gap-1.5 py-1.5 font-medium whitespace-nowrap"
@@ -80,12 +81,21 @@ export function SportsWidget() {
       {label}
     </button>
   );
-  const addButton = (primary = false) => button(<><PlusIcon width={18} height={18} /> Add team</>, (el) => openPanel(el, { add: true }), primary);
+  // On a narrow card (a phone, with five dots beside it) the label shortens to "+ Add".
+  const addButton = (primary = false) =>
+    button(
+      <>
+        <PlusIcon width={18} height={18} /> Add<span className="@max-[24rem]:hidden"> team</span>
+      </>,
+      (el) => openPanel(el, { add: true }),
+      primary,
+      "Add team",
+    );
 
   return (
     <>
       <div
-        className={`on-team relative isolate flex flex-1 flex-col overflow-hidden ${team ? "cursor-pointer" : ""}`}
+        className={`on-team @container relative isolate flex flex-1 flex-col overflow-hidden ${team ? "cursor-pointer" : ""}`}
         onClick={onCardClick}
         {...pause.handlers}
       >

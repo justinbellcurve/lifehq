@@ -94,7 +94,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   Shapes and pure logic (W/L/T/OTL, live window, local times, fallback colours) in `src/lib/sportsModel.ts`; the
   client (`src/lib/sports.ts`, on `src/lib/remote.ts`) keeps followed teams in the synced `sportsTeams` key and polls
   live scores every minute only while a shown team's game is (or should be) on (card favourites, an open overview). Logos are hotlinked, never
-  committed. The overview banner is the venue's Unsplash photo (`useVenuePhoto`, "<venue> <city>" → city skyline).
+  committed. Shown on phones too: on a narrow card "Add team" shortens to "+ Add" (aria-label "Add team") so the
+  footer and its tappable dots fit on one line. The overview banner is the venue's Unsplash photo (`useVenuePhoto`, "<venue> <city>" → city skyline).
   The card layers every favourite's `TeamBackdrop` and crossfades them; the overview's game snippet uses the
   opponent's logo (`logo` prop, `placement="center"`; `TeamLogo fill` sizes a logo by its box).
   Add to calendar: `src/lib/ics.ts` (pure) builds the .ics for both the one-time download (upcoming games only)
