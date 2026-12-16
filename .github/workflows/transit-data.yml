@@ -1,0 +1,50 @@
+# Rebuilds the Transit widget's schedule data from the official GTFS feeds once a day and publishes
+# it to the `transit-data` branch as a single commit (replaced each time). Main never changes, so
+# Vercel doesn't redeploy. A feed that fails or looks broken keeps its last good copy
+# (scripts/build-transit.mjs checks each agency on its own).
+name: Transit data
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # daily, ~4-5 a.m. Toronto
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: transit-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Get the last published copy
+        run: |
+          mkdir -p previous
+          if git fetch --depth=1 origin transit-data 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C previous
+          fi
+
+      - name: Build
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-transit.mjs --out out --previous previous
+
+      - name: Publish
+        run: |
+          cd out
+          git init -q -b transit-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Transit schedule data"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" transit-data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

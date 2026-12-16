@@ -123,3 +123,17 @@ export const GridIcon = make(
     <rect x="13" y="13" width="7" height="7" rx="1.5" />
   </>,
 );
+export const TrainIcon = make(
+  <>
+    <rect x="6" y="3.5" width="12" height="13" rx="3" />
+    <path d="M6 11h12M9.5 14h.01M14.5 14h.01M8.5 20.5l1.5-4M15.5 20.5l-1.5-4" />
+  </>,
+);
+export const SwapIcon = make(<path d="M8 4v15M4.5 7.5 8 4l3.5 3.5M16 20V5M19.5 16.5 16 20l-3.5-3.5" />);
+export const LocateIcon = make(
+  <>
+    <circle cx="12" cy="12" r="6.5" />
+    <circle cx="12" cy="12" r="2" />
+    <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+  </>,
+);

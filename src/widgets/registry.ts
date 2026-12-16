@@ -1,4 +1,4 @@
-import { CheckCircleIcon, CloudSunIcon, PlaneIcon, TrophyIcon, WaveIcon } from "@/components/icons";
+import { CheckCircleIcon, CloudSunIcon, PlaneIcon, TrainIcon, TrophyIcon, WaveIcon } from "@/components/icons";
 import type { WidgetDefinition } from "./types";
 import { GreetingWidget } from "./GreetingWidget";
 import { CheckInWidget } from "./CheckInWidget";
@@ -6,6 +6,8 @@ import { WeatherWidget } from "./WeatherWidget";
 import { TripWidget } from "./TripWidget";
 import { SportsWidget } from "./SportsWidget";
 import { HomeAirportSettings } from "./trip/HomeAirportSettings";
+import { TransitWidget } from "./TransitWidget";
+import { TransitSettings } from "./transit/TransitSettings";
 
 /**
  * Every module on the home screen. Order here = the default order (each person can reorder, remove
@@ -44,6 +46,15 @@ export const widgets: WidgetDefinition[] = [
    
     bleed: true,
     Component: SportsWidget,
+  },
+  {
+    id: "transit",
+    title: "Transit",
+    description: "Next scheduled trains at your station, and your saved trips.",
+    Icon: TrainIcon,
+    size: "half",
+    Component: TransitWidget,
+    Settings: TransitSettings,
   },
 ];
 

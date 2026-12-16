@@ -1,0 +1,33 @@
+/* Shapes the /api/transit routes return (shared by the server and the client). */
+
+export interface TransitNetworkStation {
+  /** "metrolinx:UN": one per place, even when several agencies serve it. */
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  /** The agency stops behind it ("go:UN", "up:UN"). */
+  stops: string[];
+  /** Lines calling here ("go:LW"). */
+  lines: string[];
+}
+
+export interface TransitNetworkLine {
+  /** "go:LW" */
+  id: string;
+  agency: string;
+  name: string;
+  color: string;
+  text: string;
+  /** Stations from the hub outward, as parent → children (branches), for the line diagram. */
+  tree: { root: string; children: Record<string, string[]> } | null;
+}
+
+export interface TransitNetwork {
+  /** Where lines meet (Union): departures there are grouped by line. */
+  hub: string | null;
+  /** Each agency's schedule: when it was built and the dates it covers. */
+  agencies: Record<string, { generated: string; covers: boolean; first: string | null; last: string | null; daysLeft: number }>;
+  lines: TransitNetworkLine[];
+  stations: TransitNetworkStation[];
+}

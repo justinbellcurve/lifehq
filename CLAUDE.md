@@ -111,6 +111,26 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   and the subscribed feed `/api/sports/calendar/[league]/[provider]/[team].ics`: the only sports route without
   sign-in (calendar apps can't send the token), so it serves public schedule data only and checks the team
   against the provider's cached team list first. Google/Outlook links need https (disabled on localhost).
+- Transit (scheduled rail times, never live; title "Transit", no agency branding): data from the official GTFS feeds,
+  built by `scripts/build-transit.mjs` (rail only; each distinct trip once with its dates; through trains linked; express
+  stops marked) and published daily by `.github/workflows/transit-data.yml` to the `transit-data` branch (one commit,
+  force-pushed; main never changes; `vercel.json` on main and on that branch keeps it from deploying). Each agency is
+  checked alone (`checkFeed`): must cover today (else the last good copy is kept), warns under 7 days left or a missing
+  line. Pure logic in `src/lib/transitModel.ts` (no imports: the script, server and `npm test` share it): service dates
+  in America/Toronto whatever the device zone, times past 24:00, `linkThroughTrips` (no feed trip runs past Union: a
+  through train is two trips with the same service + block, second leaving Union within 15 min, only when the line
+  changes), `skippedStops` (express = skips a stop another trip makes between the same two consecutive stops),
+  `ridesFor` (only trains stopping at both, through trains included), `onWallDate` (yesterday's after-midnight trains),
+  `cleanName` (drops "GO"/"UP": the agreement bars Metrolinx trademarks with the data). Server: one `TransitProvider`
+  per agency (`src/lib/server/transit/`, `gtfsSchedule` reads `TRANSIT_DATA_URL`, else this repo's `transit-data` branch
+  via Vercel's system env vars, else a local `.transit-data/` build), merged in `index.ts`: IDs namespaced by agency
+  ("go:UN"), shared stations merged ("metrolinx:UN"). Routes `/api/transit/{network,departures,trip,between}` (signed in).
+  Client `src/lib/transit.ts`: settings in the synced `transit` key (home, default view, favourite trips); Nearest
+  uses the weather widget's opt-in location and is computed on the device (never sent). Card: Home / Nearest /
+  favourites; by line at Union, else to/from Union; a day's service past midnight still counts as that day; out-of-date
+  data says so. Panel (`src/widgets/transit/`): timetable, trip planner, our own line diagram, train stops, settings.
+  The Access and Use Agreement's legend and disclaimer (`TRANSIT_LEGEND`/`TRANSIT_DISCLAIMER`, verbatim) show in the
+  panel and settings; no GO/UP/Metrolinx logos or map artwork. Never put personal stations in code, tests or docs.
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
@@ -122,7 +142,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 - The repo is PUBLIC (recruiters may read it). Never commit secrets or personal data:
   - keys go in `.env.local` (gitignored); the Supabase anon key is fine client-side, the service role key never is
   - check-ins, trips, weigh-ins, schedules etc. live in storage/Supabase, never hardcoded or seeded in code
-- Before finishing a change, run `npm run lint` and `npx tsc --noEmit`, and check it in `npm run dev`.
+- Before finishing a change, run `npm run lint`, `npx tsc --noEmit` and `npm test` (pure logic, `node --test` on
+  `src/**/*.test.ts`, made-up data only), and check it in `npm run dev`.
 - Small, focused commits with clear messages. Ask before pushing.
 - Justin titles himself "engineer". He knows React/Next.js well (led a full site migration); skip basics.
 - He often dictates, so expect transcription typos in requests; ask when something is unclear.

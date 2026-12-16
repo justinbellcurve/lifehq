@@ -47,3 +47,6 @@ next-env.d.ts
 
 # private data (trips, contacts): never committed
 /private/
+
+# transit schedule data built locally (published on the transit-data branch)
+/.transit-data/
