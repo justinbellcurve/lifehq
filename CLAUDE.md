@@ -34,8 +34,17 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   default. Below lg the Dashboard leaves out `phoneHidden` widgets; if that's all of them it says so and links to
   Widget settings (`openMenuAt("widgets")`).
 - Menu > Widget settings (`src/components/dashboard/WidgetList.tsx`): the dashboard's widgets in order (a "Hidden
-  on mobile" pill), each opening its settings (registry `Settings`, Hide on mobile, Remove widget with Undo), then
-  Add widget (`AddWidgetList`) and Reset to default (Undo).
+  on mobile" pill), each opening its settings (`widgetSettingsView`: registry `Settings`, Hide on mobile, Remove
+  widget with Undo), then Add widget (`AddWidgetList`) and Reset to default (Undo).
+- Pencil: every widget but the greeting has `WidgetSettingsButton` (`src/components/dashboard/`) at the top right of
+  its header: the Tile puts it in a plain widget's title row; a bleed widget places it in its own header, beside
+  (never over) the weather alert badge, the league label or the trip photo credit. It reads `WidgetTileContext`
+  (id, title, editing) from the Tile, is labelled "<title> settings", always visible with a 44px tap area (negative
+  margin, so the header doesn't grow), stops presses reaching the card (its focus view, hold to edit) and is gone
+  in edit mode. It calls `openMenuAt("widgets", el, { id, section })`: the menu opens straight at that widget's
+  settings (a menu item's `deeper(target)` gives the levels), Back is the Widget settings list, X closes it all and
+  focus returns to the pencil. `section` reaches the registry `Settings` as a prop (Transit: the current tab's ID,
+  scrolled to; "add" with no tabs opens Add transit).
 - `src/lib/store.ts`: `useStored(key)` is the only way widgets persist data. Each key is one row in Supabase
   `user_data` (migration in `supabase/migrations/`), synced by `src/lib/sync.ts`: localStorage is the offline
   cache, Realtime + refetch on focus keep devices in step, last write wins on `updated_at`, and first sign-in

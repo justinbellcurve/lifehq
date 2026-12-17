@@ -1,5 +1,6 @@
 "use client";
 
+import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { PlusIcon } from "@/components/icons";
 import { CityPhotoImage } from "@/components/CityPhotoImage";
@@ -108,7 +109,10 @@ export function TripWidget() {
   if (!now || !today) {
     return (
       <div className="flex-1 p-5">
-        <Title />
+        <div className="flex items-center justify-between gap-2">
+          <Title />
+          <WidgetSettingsButton />
+        </div>
         <div className="h-60" />
       </div>
     );
@@ -147,9 +151,14 @@ export function TripWidget() {
           </div>
         )}
         <div className="relative flex flex-1 flex-col p-5">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          {/* Title left; the photo credit and the settings pencil right, side by side (the credit wraps
+              before it would run under the pencil). */}
+          <div className="mb-4 flex items-start justify-between gap-3">
             <Title />
-            {showPhoto && <PhotoCredit photo={photo} />}
+            <div className="flex min-w-0 items-center gap-3">
+              {showPhoto && <PhotoCredit photo={photo} className="min-w-0 text-right" />}
+              <WidgetSettingsButton />
+            </div>
           </div>
           {/* At least 15rem; taller when a neighbour in the row is, with the footer at the bottom. */}
           <div className="flex min-h-60 flex-1 flex-col gap-3">

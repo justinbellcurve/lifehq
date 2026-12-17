@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ChevronRightIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { useMenuNav } from "@/components/menu/menuNav";
+import type { SubView } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
 import type { SavedLayout } from "@/lib/dashboard";
 import { movableWidgets, widgetById } from "@/widgets/registry";
@@ -63,6 +64,20 @@ export function WidgetsValue() {
 
 const pill = "rounded-full bg-sunk px-2 py-0.5 text-xs font-medium text-muted";
 
+// A widget removed from its settings view: the list underneath offers Undo (the view itself closes).
+type Removed = { widget: WidgetDefinition; before: SavedLayout };
+const removedListeners = new Set<(r: Removed) => void>();
+
+/**
+ * One widget's settings as a menu level (from the Widget settings list, or straight from the widget's
+ * pencil via `openMenuAt("widgets", el, { id, section })`); null for an unknown widget.
+ */
+export function widgetSettingsView(id: string, section?: string): SubView | null {
+  const w = widgetById.get(id);
+  if (!w || w.fixed) return null;
+  return { key: `widget:${w.id}`, title: w.title, content: <WidgetDetail id={w.id} section={section} /> };
+}
+
 /**
  * Menu > Widget settings: the widgets on the dashboard, in its order; each opens its settings. Then
  * Add widget and Reset to default (with Undo).
@@ -71,7 +86,11 @@ export function WidgetSettings() {
   const layout = useDashboardLayout();
   const nav = useMenuNav();
   const [undoReset, setUndoReset] = useState<SavedLayout | null>(null);
-  const [removed, setRemoved] = useState<{ widget: WidgetDefinition; before: SavedLayout } | null>(null);
+  const [removed, setRemoved] = useState<Removed | null>(null);
+  useEffect(() => {
+    removedListeners.add(setRemoved);
+    return () => void removedListeners.delete(setRemoved);
+  }, []);
   const isDefault =
     layout.hidden.length === 0 && layout.phoneHidden.length === 0 && layout.order.every((id, i) => id === movableWidgets[i]?.id);
   const onDashboard = layout.shown.map((id) => widgetById.get(id)!);
@@ -85,13 +104,10 @@ export function WidgetSettings() {
               <button
                 type="button"
                 className="menu-row"
-                onClick={() =>
-                  nav.push({
-                    key: `widget:${w.id}`,
-                    title: w.title,
-                    content: <WidgetDetail id={w.id} onRemoved={(before) => setRemoved({ widget: w, before })} />,
-                  })
-                }
+                onClick={() => {
+                  const view = widgetSettingsView(w.id);
+                  if (view) nav.push(view);
+                }}
               >
                 <w.Icon className="shrink-0 text-muted" />
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -161,7 +177,7 @@ export function WidgetSettings() {
  * `Settings` from the registry (if any), Hide on mobile, and Remove widget. Removing only takes it
  * off the dashboard; its data stays.
  */
-function WidgetDetail({ id, onRemoved }: { id: string; onRemoved: (before: SavedLayout) => void }) {
+function WidgetDetail({ id, section }: { id: string; section?: string }) {
   const layout = useDashboardLayout();
   const nav = useMenuNav();
   const helpId = useId();
@@ -171,7 +187,7 @@ function WidgetDetail({ id, onRemoved }: { id: string; onRemoved: (before: Saved
 
   return (
     <div className="grid gap-6 px-2 pb-4">
-      {Settings && <Settings />}
+      {Settings && <Settings section={section} />}
       <div className={`grid gap-6 ${Settings ? "border-t border-line pt-6" : ""}`}>
         <label className="flex cursor-pointer items-start gap-3">
           <input
@@ -195,7 +211,7 @@ function WidgetDetail({ id, onRemoved }: { id: string; onRemoved: (before: Saved
             onClick={() => {
               const before = layout.snapshot();
               layout.remove(id);
-              onRemoved(before);
+              removedListeners.forEach((l) => l({ widget: w, before }));
               nav.pop();
             }}
           >

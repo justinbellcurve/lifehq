@@ -19,7 +19,8 @@ export interface WidgetDefinition {
   Component: ComponentType;
   /**
    * The widget's own settings, shown first in Menu > Widget settings > this widget (above Hide on
-   * mobile and Remove widget, which every widget gets).
+   * mobile and Remove widget, which every widget gets). `section` is where to open them, from the
+   * widget's pencil (e.g. Transit: the current tab's ID, or "add").
    */
-  Settings?: ComponentType;
+  Settings?: ComponentType<{ section?: string }>;
 }

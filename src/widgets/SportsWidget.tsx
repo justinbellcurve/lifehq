@@ -1,5 +1,6 @@
 "use client";
 
+import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { PlusIcon } from "@/components/icons";
 import { SlideDots } from "@/components/SlideDots";
@@ -106,7 +107,11 @@ export function SportsWidget() {
         <div className="relative flex flex-1 flex-col p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="font-display text-lg font-bold">My teams</h2>
-            {team && <span className="label">{leagueOf(team.league).short}</span>}
+            {/* The league label, then the settings pencil beside it. */}
+            <div className="flex shrink-0 items-center gap-3">
+              {team && <span className="label">{leagueOf(team.league).short}</span>}
+              <WidgetSettingsButton />
+            </div>
           </div>
           {/* At least 15rem; taller when a neighbour in the row is, with the footer at the bottom. */}
           <div className="flex min-h-60 flex-1 flex-col gap-3">

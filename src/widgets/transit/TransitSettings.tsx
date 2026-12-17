@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   closestCenter,
   DndContext,
@@ -28,14 +28,21 @@ import { DataNotice, StationSelect } from "./parts";
  * (one per service: drag to reorder, rename, remove with Undo, Add transit), then each tab's home
  * station, what the card shows first and favourite trips. Synced across devices (`transit` key).
  */
-export function TransitSettings() {
+export function TransitSettings({ section }: { section?: string }) {
   const now = useNow();
   const net = useNetwork(now ? transitToday(now) : null).data;
   const t = useTransitTabs();
+  // From the card's pencil: show that tab's own settings (or the Add transit list) once they're drawn.
+  const shown = useRef(false);
+  useEffect(() => {
+    if (!net || !section || shown.current) return;
+    shown.current = true;
+    requestAnimationFrame(() => document.getElementById(`transit-settings-${section}`)?.scrollIntoView({ block: "start" }));
+  }, [net, section]);
   if (!net) return <p className="text-sm text-muted">Loading stations…</p>;
   return (
     <div className="grid gap-8">
-      <TabsSection t={t} />
+      <TabsSection t={t} startAdding={section === "add" || (!!section && !t.tabs.some((x) => x.id === section))} />
       {t.tabs.map((tab) => (
         <TabSection key={tab.id} tab={tab} net={serviceNetwork(net, tab.service)} titled={t.tabs.length > 1} />
       ))}
@@ -43,10 +50,10 @@ export function TransitSettings() {
   );
 }
 
-function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
+function TabsSection({ t, startAdding = false }: { t: ReturnType<typeof useTransitTabs>; startAdding?: boolean }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [undo, setUndo] = useState<{ label: string; snapshot: TransitSettingsV2 } | null>(null);
   const [order, setOrder] = useState<string[] | null>(null); // while dragging
   // Announcements go inside the panel: the page behind a modal dialog is inert.
@@ -170,7 +177,7 @@ function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
         <p className="rounded-xl bg-sunk px-4 py-3 text-sm">No transit yet. Add a service to see it on the card.</p>
       )}
       {adding ? (
-        <div className="grid gap-2">
+        <div id="transit-settings-add" className="grid scroll-mt-4 gap-2">
           <AddTransitList t={t} />
           <button type="button" className="btn justify-self-start font-medium" onClick={() => setAdding(false)}>
             Done
@@ -307,9 +314,14 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
       <DataNotice service={tab.service} />
     </>
   );
-  if (!titled) return <div className="grid gap-6">{body}</div>;
+  if (!titled)
+    return (
+      <div id={`transit-settings-${tab.id}`} className="grid scroll-mt-4 gap-6">
+        {body}
+      </div>
+    );
   return (
-    <section className="grid gap-6 border-t border-line pt-6" aria-label={`${tab.service.name} settings`}>
+    <section id={`transit-settings-${tab.id}`} className="grid scroll-mt-4 gap-6 border-t border-line pt-6" aria-label={`${tab.service.name} settings`}>
       <h4 className="font-display text-xl font-bold">
         {tab.service.name}
         {tab.custom && <span className="text-base font-normal text-muted"> · {tab.label}</span>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LocateIcon, PlusIcon } from "@/components/icons";
 import { favId, nearestStation, serviceById, serviceNetwork, transitToday, useCurrentTab, useNetwork, useTransitSettings, useTransitTabs, type ShownTab } from "@/lib/transit";
@@ -63,7 +64,11 @@ export function TransitWidget() {
       <div className="relative flex flex-1 flex-col gap-4 p-5">
         {/* Header: the title, then a tab bar (one tab per service; changes only when tapped). */}
         <header className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-          <h2 className="font-display text-lg font-bold">Transit</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold">Transit</h2>
+            {/* Opens at the current tab's settings, or Add transit when there's none. */}
+            <WidgetSettingsButton section={tab?.id ?? "add"} />
+          </div>
           {tab && (
             // The baseline is on the wrapper and the underline inside each tab, so nothing overflows the row.
             <div className="-mx-5 min-w-0 border-b border-ink/15">

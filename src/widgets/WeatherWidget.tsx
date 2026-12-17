@@ -1,5 +1,6 @@
 "use client";
 
+import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { useRef, useState, type MouseEvent } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@/components/icons";
 import { CappedDots } from "@/components/CappedDots";
@@ -74,7 +75,10 @@ export function WeatherWidget() {
         />
       ) : (
         <div className="min-h-64 flex-1 p-5">
-          <h2 className="font-display text-lg font-bold">Weather</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold">Weather</h2>
+            <WidgetSettingsButton />
+          </div>
         </div>
       )}
 
@@ -167,14 +171,18 @@ function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, 
             <h2 className="font-display text-lg font-bold">Weather</h2>
             <p className="truncate text-sm text-muted">{[entry.detail, tz && clockAt(now, tz)].filter(Boolean).join(" · ")}</p>
           </div>
-          {alerts[0] && (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-bg/70 py-1 pr-2.5 pl-1 text-sm font-medium">
-              <AlertIcon kind={alerts[0].kind} severity={alerts[0].severity} size={24} />
-              {severityLabel(alerts[0].severity)}
-              {alerts.length > 1 && ` +${alerts.length - 1}`}
-              <span className="sr-only">: {alerts.map((a) => a.title).join(", ")}</span>
-            </span>
-          )}
+          {/* The alert badge, then the settings pencil beside it (never on top of it). */}
+          <div className="flex shrink-0 items-center gap-3">
+            {alerts[0] && (
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-bg/70 py-1 pr-2.5 pl-1 text-sm font-medium">
+                <AlertIcon kind={alerts[0].kind} severity={alerts[0].severity} size={24} />
+                {severityLabel(alerts[0].severity)}
+                {alerts.length > 1 && ` +${alerts.length - 1}`}
+                <span className="sr-only">: {alerts.map((a) => a.title).join(", ")}</span>
+              </span>
+            )}
+            <WidgetSettingsButton />
+          </div>
         </div>
 
         <div key={entry.id} className="flex flex-1 items-center justify-between gap-3 motion-safe:animate-[slide-in_400ms_ease-out]">

@@ -16,9 +16,10 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AddWidgetList } from "@/components/dashboard/WidgetList";
 import { useHold } from "@/components/dashboard/useHold";
+import { WidgetSettingsButton, WidgetTileContext } from "@/components/dashboard/WidgetSettingsButton";
 import { useDashboardLayout, useIsDesktop, useReducedMotion } from "@/components/dashboard/useDashboardLayout";
 import { GridIcon, MinusIcon, PlusIcon } from "@/components/icons";
 import { openMenuAt } from "@/components/menu/menuNav";
@@ -319,6 +320,7 @@ function Tile({ widget, phoneHidden, span, editing, dragging, helpId, onHold, on
   const { id, title, bleed, Component } = widget;
   const { setNodeRef, listeners } = useSortable({ id, disabled: !editing });
   const hold = useHold(onHold, !editing);
+  const tileContext = useMemo(() => ({ id, title, editing }), [id, title, editing]);
 
   // Bleed cards clip their content on the inner box, so the remove button can sit over the corner.
   const card = bleed ? "card p-0" : "card";
@@ -338,8 +340,16 @@ function Tile({ widget, phoneHidden, span, editing, dragging, helpId, onHold, on
       {/* Inert while editing, and not hit-tested: presses go to the card (the drag handle), since an
           inert element gets no mouse events at all. */}
       <div className={`flex flex-1 flex-col ${bleed ? "overflow-hidden rounded-[inherit]" : ""} ${editing ? "pointer-events-none" : ""}`} inert={editing}>
-        {title && !bleed && <h2 className="mb-4 font-display text-lg font-bold">{title}</h2>}
-        <Component />
+        {/* The widget's header holds its settings pencil (WidgetSettingsButton reads this). */}
+        <WidgetTileContext.Provider value={tileContext}>
+          {title && !bleed && (
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold">{title}</h2>
+              <WidgetSettingsButton />
+            </div>
+          )}
+          <Component />
+        </WidgetTileContext.Provider>
       </div>
       {editing && (
         <button

@@ -5,7 +5,7 @@ import { ChevronRightIcon, MenuIcon } from "@/components/icons";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import { useSyncState } from "@/lib/store";
 import { menuItems } from "./menuItems";
-import { MenuNavContext, onOpenMenu, type MenuNav } from "./menuNav";
+import { MenuNavContext, onOpenMenu, type MenuNav, type MenuTarget } from "./menuNav";
 
 /**
  * Hamburger button + the app menu (items from menuItems.ts, each with a sub-panel). A panel can go
@@ -24,15 +24,18 @@ export function AppMenu() {
 
   const nav = useMemo<MenuNav>(() => ({ push: (v) => setDeeper((d) => [...d, v]), pop: () => setDeeper((d) => d.slice(0, -1)) }), []);
 
-  function openAt(id: string | null, opener: HTMLElement | null) {
+  function openAt(id: string | null, opener: HTMLElement | null, target: MenuTarget | null = null) {
     returnRef.current = opener;
     setItemId(id);
-    setDeeper([]);
+    // All levels at once, so the panel opens straight at the deepest (focus on its close button).
+    const to = id && target ? menuItems.find((i) => i.id === id)?.deeper?.(target) : null;
+    setDeeper(to ?? []);
     setOpen(true);
   }
 
-  // Elsewhere in the app can open the menu at an item (e.g. the dashboard's empty state).
-  useEffect(() => onOpenMenu((id, opener) => openAt(id, opener ?? openerRef.current)), []);
+  // Elsewhere in the app can open the menu at an item (e.g. the dashboard's empty state), or deeper
+  // (a widget's pencil: straight to its settings).
+  useEffect(() => onOpenMenu((id, opener, target) => openAt(id, opener ?? openerRef.current, target)), []);
 
   return (
     <MenuNavContext.Provider value={nav}>

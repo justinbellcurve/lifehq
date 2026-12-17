@@ -1,7 +1,9 @@
 import type { ComponentType } from "react";
+import type { SubView } from "@/components/SlidePanel";
 import { AccountPanel } from "@/components/auth/AccountPanel";
-import { WidgetSettings, WidgetsValue } from "@/components/dashboard/WidgetList";
+import { widgetSettingsView, WidgetSettings, WidgetsValue } from "@/components/dashboard/WidgetList";
 import { ContrastIcon, GridIcon, SignOutIcon, type Icon } from "@/components/icons";
+import type { MenuTarget } from "./menuNav";
 import { ThemeSettings, ThemeValue } from "./ThemeSettings";
 
 export type MenuItem = {
@@ -14,6 +16,8 @@ export type MenuItem = {
   Panel: ComponentType;
   /** Only shown when signed in to sync. */
   signedInOnly?: boolean;
+  /** The levels to open on top of `Panel` for `openMenuAt(id, opener, target)` (null: just the panel). */
+  deeper?: (target: MenuTarget) => SubView[] | null;
 };
 
 /**
@@ -23,6 +27,16 @@ export type MenuItem = {
 export const menuItems: MenuItem[] = [
   { id: "theme", label: "Theme", Icon: ContrastIcon, Value: ThemeValue, Panel: ThemeSettings },
   // A widget's own settings (e.g. the Trip widget's home airports) live in here, under that widget.
-  { id: "widgets", label: "Widget settings", Icon: GridIcon, Value: WidgetsValue, Panel: WidgetSettings },
+  {
+    id: "widgets",
+    label: "Widget settings",
+    Icon: GridIcon,
+    Value: WidgetsValue,
+    Panel: WidgetSettings,
+    deeper: (target) => {
+      const view = widgetSettingsView(target.id, target.section);
+      return view && [view];
+    },
+  },
   { id: "account", label: "Sign out", Icon: SignOutIcon, Panel: AccountPanel, signedInOnly: true },
 ];
