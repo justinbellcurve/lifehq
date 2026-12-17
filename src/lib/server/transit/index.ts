@@ -23,13 +23,13 @@ export async function network(today: string): Promise<TransitNetwork> {
   const stations = new Map<string, TransitNetworkStation>();
   const lines: TransitNetworkLine[] = [];
   const agencies: TransitNetwork["agencies"] = {};
-  let hub: string | null = null;
+  const hubs: Record<string, string | null> = {};
   for (const p of providers) {
     const ix = await p.load();
     if (!ix) continue;
     const { data } = ix;
     agencies[p.id] = { generated: data.generated, ...coverage(data.dates, today) };
-    hub ??= p.stationGroup(data.hub);
+    hubs[p.id] = data.hub === null ? null : p.stationGroup(data.hub);
     const linesAt = new Map<string, Set<string>>();
     for (const t of data.trips) for (const s of data.patterns[t.p]) (linesAt.get(s) ?? linesAt.set(s, new Set()).get(s)!).add(ns(p.id, t.l));
     for (const s of data.stations) {
@@ -51,7 +51,7 @@ export async function network(today: string): Promise<TransitNetwork> {
       });
     }
   }
-  return { hub, agencies, lines, stations: [...stations.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+  return { hub: Object.values(hubs).find((h) => h !== null) ?? null, hubs, agencies, lines, stations: [...stations.values()].sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 /** The agency stops behind a station ID ("metrolinx:UN" → go UN, up UN). */

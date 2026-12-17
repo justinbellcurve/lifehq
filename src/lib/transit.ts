@@ -1,14 +1,32 @@
 "use client";
 
+import { useMemo, useSyncExternalStore } from "react";
 import { createRemote } from "./remote";
 import { useStored } from "./store";
 import { TRANSIT_ZONE, wallAt, type Departure, type Ride, type TripDetail } from "./transitModel";
+import { TRANSIT_SERVICE_IDS, TRANSIT_SERVICES, serviceById, type TransitService } from "./transitServices";
+import {
+  addableTabs,
+  addTab,
+  currentTab,
+  migrateTransit,
+  moveTab,
+  removeTab,
+  renameTab,
+  updateTab,
+  visibleTabs,
+  type FavoriteTrip,
+  type TabSettings,
+  type TransitSettingsV2,
+} from "./transitTabs";
 import type { TransitNetwork, TransitNetworkStation } from "./transitTypes";
+
+export type { FavoriteTrip };
 
 /*
  * Client side of the Transit widget: the network (stations, lines), departures, trips and trips
- * between two stations from /api/transit, and the synced settings (home station, default view,
- * favourite trips). Times are scheduled (from the published timetable), never live. Nearest station
+ * between two stations from /api/transit, and the synced settings: the tabs (one per service, see
+ * transitServices.ts) and each tab's home station, default view and favourite trips. Times are scheduled (from the published timetable), never live. Nearest station
  * is worked out here, on the device: the position is never sent anywhere.
  */
 
@@ -24,52 +42,144 @@ export function useNetwork(today: string | null) {
   return networkRemote.use(today ? `/api/transit/network?today=${today}` : null);
 }
 
-export function useDepartures(station: string | null, date: string | null) {
-  return departuresRemote.use(station && date ? `/api/transit/departures?station=${encodeURIComponent(station)}&date=${date}` : null);
+/** Only what a service's agencies run (a merged station can be served by others too). */
+function useForAgencies<T extends { stale: string[] }, R extends { data: T | null }>(r: R, key: string, agencies: readonly string[]): R {
+  const ids = agencies.join(",");
+  const data = useMemo(() => {
+    if (!r.data) return null;
+    const keep = ids.split(",");
+    return { ...r.data, [key]: ((r.data as Record<string, unknown>)[key] as { agency: string }[]).filter((x) => keep.includes(x.agency)), stale: r.data.stale.filter((a) => keep.includes(a)) } as T;
+  }, [r.data, key, ids]);
+  return { ...r, data };
+}
+
+export function useDepartures(station: string | null, date: string | null, agencies: readonly string[]) {
+  const r = departuresRemote.use(station && date ? `/api/transit/departures?station=${encodeURIComponent(station)}&date=${date}` : null);
+  return useForAgencies(r, "departures", agencies);
 }
 
 export function useTrip(ref: { agency: string; trip: string; service: string } | null) {
   return tripRemote.use(ref ? `/api/transit/trip?agency=${ref.agency}&trip=${encodeURIComponent(ref.trip)}&service=${ref.service}` : null);
 }
 
-export function useRides(from: string | null, to: string | null, date: string | null) {
-  return ridesRemote.use(from && to && date && from !== to ? `/api/transit/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${date}` : null);
+export function useRides(from: string | null, to: string | null, date: string | null, agencies: readonly string[]) {
+  const r = ridesRemote.use(from && to && date && from !== to ? `/api/transit/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${date}` : null);
+  return useForAgencies(r, "rides", agencies);
+}
+
+/**
+ * The network as one service sees it: its agencies' stations (with only their stops and lines),
+ * lines and schedules, and its hub (null when it has none: departures group by line + direction).
+ */
+export function serviceNetwork(net: TransitNetwork, service: TransitService): TransitNetwork {
+  const own = (id: string) => service.agencies.includes(id.slice(0, id.indexOf(":")));
+  const stations = net.stations
+    .filter((s) => s.stops.some(own))
+    .map((s) => ({ ...s, stops: s.stops.filter(own), lines: s.lines.filter(own) }));
+  // (A network cached before per-agency hubs has only `hub`: that was the trains'.)
+  const hubs = Object.fromEntries(Object.entries(net.hubs ?? Object.fromEntries(service.agencies.map((a) => [a, net.hub]))).filter(([a]) => service.agencies.includes(a)));
+  return {
+    hub: service.agencies.map((a) => hubs[a]).find((h) => h) ?? null,
+    hubs,
+    agencies: Object.fromEntries(Object.entries(net.agencies).filter(([a]) => service.agencies.includes(a))),
+    lines: net.lines.filter((l) => service.agencies.includes(l.agency)),
+    stations,
+  };
 }
 
 // ---------- settings (synced "transit" key) ----------
 
-export interface FavoriteTrip {
-  from: string;
-  to: string;
-}
 /** "home", "nearest" or a favourite trip's id ("from>to"). */
 export type TransitView = string;
-export interface TransitSettings {
-  home?: string;
-  view?: TransitView;
-  favorites?: FavoriteTrip[];
-}
 
 export const favId = (f: FavoriteTrip) => `${f.from}>${f.to}`;
 const KEY = "transit";
 
-export function useTransitSettings() {
-  const [stored, setStored] = useStored<TransitSettings>(KEY);
-  const settings: TransitSettings = stored && typeof stored === "object" ? stored : {};
-  const favorites = Array.isArray(settings.favorites) ? settings.favorites.filter((f) => f && f.from && f.to && f.from !== f.to) : [];
-  const save = (patch: Partial<TransitSettings>) => setStored({ ...settings, ...patch });
+/** The saved settings, read as v2 (old single-set settings become the Trains tab until the first edit). */
+function useTransitStore() {
+  const [stored, setStored] = useStored<unknown>(KEY);
+  const settings = useMemo(() => migrateTransit(stored, TRANSIT_SERVICE_IDS), [stored]);
+  return { settings, save: (next: TransitSettingsV2) => setStored(next) };
+}
+
+export interface ShownTab {
+  id: string;
+  label: string;
+  service: TransitService;
+}
+
+/** The tabs, in order, and the changes Settings makes (one tab per service, at least one shown). */
+export function useTransitTabs() {
+  const { settings, save } = useTransitStore();
+  const tabs: ShownTab[] = visibleTabs(settings, TRANSIT_SERVICE_IDS).map((t) => {
+    const service = serviceById(t.id)!;
+    return { id: t.id, label: t.label ?? service.label, service };
+  });
   return {
-    home: settings.home ?? null,
-    view: settings.view ?? "home",
-    favorites,
-    setHome: (home: string | null) => save({ home: home ?? undefined }),
-    setView: (view: TransitView) => save({ view }),
-    isFavorite: (f: FavoriteTrip) => favorites.some((x) => favId(x) === favId(f)),
-    addFavorite: (f: FavoriteTrip) => (favorites.some((x) => favId(x) === favId(f)) ? undefined : save({ favorites: [...favorites, f] })),
-    removeFavorite: (f: FavoriteTrip) =>
-      save({ favorites: favorites.filter((x) => favId(x) !== favId(f)), ...(settings.view === favId(f) && { view: "home" }) }),
+    tabs,
+    /** Services whose tab was removed (and can be added back, settings and name intact). */
+    addable: addableTabs(settings, TRANSIT_SERVICE_IDS).map((id) => serviceById(id)!),
+    snapshot: () => settings,
+    restore: (s: TransitSettingsV2) => save(s),
+    add: (id: string) => save(addTab(settings, id)),
+    remove: (id: string) => save(removeTab(settings, id, TRANSIT_SERVICE_IDS)),
+    move: (id: string, by: -1 | 1) => save(moveTab(settings, id, by, TRANSIT_SERVICE_IDS)),
+    rename: (id: string, label: string) => save(renameTab(settings, id, label)),
   };
 }
+
+/** One tab's own settings: home station, what the card shows first, favourite trips. */
+export function useTransitSettings(tab: string) {
+  const { settings, save } = useTransitStore();
+  const own: TabSettings = settings.byTab[tab] ?? {};
+  const favorites = own.favorites ?? [];
+  const patch = (p: Partial<TabSettings>) => save(updateTab(settings, tab, p));
+  return {
+    home: own.home ?? null,
+    view: own.view ?? "home",
+    favorites,
+    setHome: (home: string | null) => patch({ home: home ?? undefined }),
+    setView: (view: TransitView) => patch({ view }),
+    isFavorite: (f: FavoriteTrip) => favorites.some((x) => favId(x) === favId(f)),
+    addFavorite: (f: FavoriteTrip) => (favorites.some((x) => favId(x) === favId(f)) ? undefined : patch({ favorites: [...favorites, f] })),
+    removeFavorite: (f: FavoriteTrip) => patch({ favorites: favorites.filter((x) => favId(x) !== favId(f)), ...(own.view === favId(f) && { view: "home" }) }),
+  };
+}
+
+// The tab last used, per device (not "lifehq:": that prefix is synced and uploaded on first sign-in).
+const TAB_KEY = "lifehq-transit-tab";
+const tabListeners = new Set<() => void>();
+const readTab = () => {
+  try {
+    return localStorage.getItem(TAB_KEY);
+  } catch {
+    return null;
+  }
+};
+const subscribeTab = (l: () => void) => {
+  tabListeners.add(l);
+  window.addEventListener("storage", l);
+  return () => {
+    tabListeners.delete(l);
+    window.removeEventListener("storage", l);
+  };
+};
+
+/** The tab to show on this device: the last one used if it's still there, else the first. */
+export function useCurrentTab(): [ShownTab | null, (id: string) => void] {
+  const { tabs } = useTransitTabs();
+  const last = useSyncExternalStore(subscribeTab, readTab, () => null);
+  const id = currentTab({ v: 2, tabs: tabs.map((t) => ({ id: t.id })), byTab: {} }, TRANSIT_SERVICE_IDS, last);
+  const choose = (next: string) => {
+    try {
+      localStorage.setItem(TAB_KEY, next);
+    } catch {}
+    tabListeners.forEach((l) => l());
+  };
+  return [tabs.find((t) => t.id === id) ?? null, choose];
+}
+
+export { TRANSIT_SERVICES };
 
 // ---------- helpers ----------
 

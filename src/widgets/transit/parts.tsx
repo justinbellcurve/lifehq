@@ -71,12 +71,28 @@ export interface DepartureGroup {
 }
 
 /**
- * Departures in groups: by line at the hub (Union), else toward the hub and away from it. Keys come
- * from every departure given (today's and the next day's), so a direction with none left today still
- * shows, with its next train.
+ * Departures in groups: by line at the hub (Union), else toward the hub and away from it; on a network
+ * without a hub, by line and direction ("Line 1 to Finch"). Keys come from every departure given
+ * (today's and the next day's), so a direction with none left today still shows, with its next train.
  */
 export function groupDepartures(deps: Departure[], station: string, net: TransitNetwork): DepartureGroup[] {
   const lines = new Map(net.lines.map((l) => [l.id, l]));
+  const lineOrder = (id: string) => net.lines.findIndex((l) => l.id === id);
+  if (net.hub === null) {
+    const groups = new Map<string, DepartureGroup & { dirId: number }>();
+    for (const d of deps) {
+      const key = `${d.line}|${d.dirId}`;
+      if (!groups.has(key)) groups.set(key, { key, label: "", line: lines.get(d.line), dirId: d.dirId, items: [] });
+      groups.get(key)!.items.push(d);
+    }
+    for (const g of groups.values()) {
+      const counts = new Map<string, number>();
+      for (const d of g.items) counts.set(d.dest, (counts.get(d.dest) ?? 0) + 1);
+      const dest = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+      g.label = `${g.line?.name ?? g.items[0].line} to ${dest}`;
+    }
+    return [...groups.values()].sort((a, b) => lineOrder(a.items[0].line) - lineOrder(b.items[0].line) || a.dirId - b.dirId);
+  }
   const hubName = net.stations.find((s) => s.id === net.hub)?.name ?? "the hub";
   const atHub = station === net.hub;
   const groups = new Map<string, DepartureGroup>();
@@ -92,6 +108,6 @@ export function groupDepartures(deps: Departure[], station: string, net: Transit
     }
     groups.get(key)!.items.push(d);
   }
-  const order = atHub ? (g: DepartureGroup) => net.lines.findIndex((l) => l.id === g.key) : (g: DepartureGroup) => (g.key === "in" ? 0 : 1);
+  const order = atHub ? (g: DepartureGroup) => lineOrder(g.key) : (g: DepartureGroup) => (g.key === "in" ? 0 : 1);
   return [...groups.values()].sort((a, b) => order(a) - order(b));
 }

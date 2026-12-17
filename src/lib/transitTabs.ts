@@ -1,0 +1,144 @@
+/*
+ * The Transit widget's tabs, as saved in the synced `transit` key. Pure (no imports), shared by the
+ * client and `npm test`. One tab per service, so the service ID is the tab ID. Each tab keeps its own
+ * home station, default view and favourite trips. Removing a tab only hides it (like widgets): its
+ * settings and label stay, so adding the service back later restores them.
+ */
+
+export interface FavoriteTrip {
+  from: string;
+  to: string;
+}
+
+export interface TabSettings {
+  home?: string;
+  /** "home", "nearest" or a favourite trip's id ("from>to"). */
+  view?: string;
+  favorites?: FavoriteTrip[];
+}
+
+export interface TransitTab {
+  /** The service's ID. */
+  id: string;
+  /** The user's own name for it; the service's label otherwise. */
+  label?: string;
+  /** Removed from the card (its settings are kept). */
+  hidden?: true;
+}
+
+export interface TransitSettingsV2 {
+  v: 2;
+  /** In the order shown. */
+  tabs: TransitTab[];
+  byTab: Record<string, TabSettings>;
+}
+
+/** The first service: v1 settings (one set, no tabs) belong to it. */
+export const LEGACY_SERVICE = "trains";
+
+const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+
+function cleanTab(raw: unknown): TabSettings {
+  if (!isObject(raw)) return {};
+  const out: TabSettings = {};
+  if (typeof raw.home === "string" && raw.home) out.home = raw.home;
+  if (typeof raw.view === "string" && raw.view) out.view = raw.view;
+  if (Array.isArray(raw.favorites)) {
+    const favs = raw.favorites.filter(
+      (f): f is FavoriteTrip => isObject(f) && typeof f.from === "string" && typeof f.to === "string" && !!f.from && !!f.to && f.from !== f.to,
+    );
+    if (favs.length) out.favorites = favs.map((f) => ({ from: f.from, to: f.to }));
+  }
+  return out;
+}
+
+/**
+ * Whatever is saved (v2, the old single set, or nothing) as v2, with every known service that has
+ * never been a tab appended (new services show up like new widgets). Unknown tabs are kept, not
+ * shown, so a service that comes back finds its settings.
+ */
+export function migrateTransit(raw: unknown, services: readonly string[]): TransitSettingsV2 {
+  let s: TransitSettingsV2;
+  if (isObject(raw) && raw.v === 2 && Array.isArray(raw.tabs)) {
+    const seen = new Set<string>();
+    const tabs: TransitTab[] = [];
+    for (const t of raw.tabs) {
+      if (!isObject(t) || typeof t.id !== "string" || !t.id || seen.has(t.id)) continue;
+      seen.add(t.id);
+      tabs.push({
+        id: t.id,
+        ...(typeof t.label === "string" && t.label.trim() && { label: t.label.trim() }),
+        ...(t.hidden === true && { hidden: true as const }),
+      });
+    }
+    const byTab: Record<string, TabSettings> = {};
+    if (isObject(raw.byTab)) for (const [id, v] of Object.entries(raw.byTab)) byTab[id] = cleanTab(v);
+    s = { v: 2, tabs, byTab };
+  } else {
+    // v1: { home, view, favorites } for the trains, or nothing saved yet.
+    const legacy = cleanTab(raw);
+    s = { v: 2, tabs: [], byTab: Object.keys(legacy).length ? { [LEGACY_SERVICE]: legacy } : {} };
+  }
+  for (const id of services) if (!s.tabs.some((t) => t.id === id)) s.tabs.push({ id });
+  return s;
+}
+
+/** Tabs to show: not removed and still a known service. */
+export const visibleTabs = (s: TransitSettingsV2, services: readonly string[]) => s.tabs.filter((t) => !t.hidden && services.includes(t.id));
+
+/** Services that can be added: known and removed. */
+export const addableTabs = (s: TransitSettingsV2, services: readonly string[]) => services.filter((id) => !visibleTabs(s, services).some((t) => t.id === id));
+
+/** The tab to open: the one last used on this device if it's still shown, else the first. */
+export function currentTab(s: TransitSettingsV2, services: readonly string[], lastUsed: string | null): string | null {
+  const shown = visibleTabs(s, services);
+  return shown.find((t) => t.id === lastUsed)?.id ?? shown[0]?.id ?? null;
+}
+
+/** Hide a tab, keeping its settings and label. The last shown tab can't be removed (returns s). */
+export function removeTab(s: TransitSettingsV2, id: string, services: readonly string[]): TransitSettingsV2 {
+  const shown = visibleTabs(s, services);
+  if (!shown.some((t) => t.id === id) || shown.length <= 1) return s;
+  return { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, hidden: true as const } : t)) };
+}
+
+/** Show a service's tab again, at the end, with whatever settings and label it had. */
+export function addTab(s: TransitSettingsV2, id: string): TransitSettingsV2 {
+  const old = s.tabs.find((t) => t.id === id);
+  const tab: TransitTab = { id, ...(old?.label && { label: old.label }) };
+  return { ...s, tabs: [...s.tabs.filter((t) => t.id !== id), tab] };
+}
+
+/** Move a shown tab one place among the shown tabs (hidden ones keep their place). */
+export function moveTab(s: TransitSettingsV2, id: string, by: -1 | 1, services: readonly string[]): TransitSettingsV2 {
+  const shown = visibleTabs(s, services).map((t) => t.id);
+  const i = shown.indexOf(id);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= shown.length) return s;
+  const a = s.tabs.findIndex((t) => t.id === shown[i]);
+  const b = s.tabs.findIndex((t) => t.id === shown[j]);
+  const tabs = [...s.tabs];
+  [tabs[a], tabs[b]] = [tabs[b], tabs[a]];
+  return { ...s, tabs };
+}
+
+/** Rename a tab; an empty name goes back to the service's own label. */
+export function renameTab(s: TransitSettingsV2, id: string, label: string): TransitSettingsV2 {
+  const name = label.trim().slice(0, 40);
+  return {
+    ...s,
+    tabs: s.tabs.map((t) => {
+      if (t.id !== id) return t;
+      const { label: _old, ...rest } = t;
+      void _old;
+      return name ? { ...rest, label: name } : rest;
+    }),
+  };
+}
+
+/** Change one tab's own settings. */
+export function updateTab(s: TransitSettingsV2, id: string, patch: Partial<TabSettings>): TransitSettingsV2 {
+  const next: TabSettings = { ...s.byTab[id], ...patch };
+  for (const k of Object.keys(next) as (keyof TabSettings)[]) if (next[k] === undefined) delete next[k];
+  return { ...s, byTab: { ...s.byTab, [id]: next } };
+}

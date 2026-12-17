@@ -36,6 +36,7 @@ export function TransitPanel({
   open,
   onClose,
   returnFocusRef,
+  tab,
   net,
   now,
   today,
@@ -44,12 +45,14 @@ export function TransitPanel({
   open: boolean;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
+  /** The card's current tab: the panel shows its service (`net` is already narrowed to it). */
+  tab: string;
   net: TransitNetwork;
   now: number;
   today: string;
   start: PanelStart;
 }) {
-  const settings = useTransitSettings();
+  const settings = useTransitSettings(tab);
   const [mode, setMode] = useState<PanelMode>(start.mode);
   const [station, setStation] = useState<string | null>(start.station ?? settings.home);
   const [date, setDate] = useState(today);
@@ -142,6 +145,7 @@ export function TransitPanel({
         )}
         {mode === "planner" && (
           <Planner
+            tab={tab}
             net={net}
             now={now}
             today={today}
@@ -208,7 +212,7 @@ function Timetable({
   onTrip: (d: Departure) => void;
 }) {
   const [earlier, setEarlier] = useState(false);
-  const deps = useDepartures(station, date);
+  const deps = useDepartures(station, date, Object.keys(net.agencies));
   const all = deps.data?.departures ?? [];
   const groups = station ? groupDepartures(all, station, net) : [];
   const shown = filter === "all" ? all : (groups.find((g) => g.key === filter)?.items ?? []);
@@ -224,7 +228,7 @@ function Timetable({
         {dateField}
       </div>
       {station && groups.length > 1 && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={station === net.hub ? "Line" : "Direction"}>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={net.hub === null ? "Line and direction" : station === net.hub ? "Line" : "Direction"}>
           {[{ key: "all", label: "All", line: undefined }, ...groups].map((g) => (
             <button
               key={g.key}
@@ -285,6 +289,7 @@ function Timetable({
 }
 
 function Planner({
+  tab,
   net,
   now,
   today,
@@ -296,6 +301,7 @@ function Planner({
   dateField,
   onRide,
 }: {
+  tab: string;
   net: TransitNetwork;
   now: number;
   today: string;
@@ -307,9 +313,9 @@ function Planner({
   dateField: React.ReactNode;
   onRide: (r: Ride) => void;
 }) {
-  const settings = useTransitSettings();
+  const settings = useTransitSettings(tab);
   const [earlier, setEarlier] = useState(false);
-  const rides = useRides(from, to, date);
+  const rides = useRides(from, to, date, Object.keys(net.agencies));
   const all = rides.data?.rides ?? [];
   const past = date === today ? all.filter((r) => r.dep < now - 30_000) : [];
   const list = earlier ? all : all.filter((r) => !past.includes(r));

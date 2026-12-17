@@ -10,6 +10,7 @@ import {
   gtfsMinutes,
   indexData,
   instantOf,
+  lineTree,
   linkThroughTrips,
   onWallDate,
   ridesFor,
@@ -243,5 +244,36 @@ describe("names", () => {
     assert.equal(cleanName("LW - Union Station GO"), "Union Station");
     assert.equal(cleanName("UP Express Pearson Airport"), "Pearson Airport");
     assert.equal(cleanName("Durham College Oshawa GO"), "Durham College Oshawa");
+  });
+});
+
+describe("a network without a hub", () => {
+  // A made-up two-direction subway line: A–B–C–D, direction_id 0 = toward D.
+  const data: TransitData = {
+    v: 1,
+    agency: "s",
+    generated: "2026-01-01T00:00:00Z",
+    dates: ["2026-03-02"],
+    hub: null,
+    lines: [{ id: "1", name: "Line 1", color: "#888888", text: "#000000" }],
+    stations: ["A", "B", "C", "D"].map((id, i) => ({ id, name: `Station ${id}`, lat: 43 + i / 100, lon: -79 })),
+    patterns: [["A", "B", "C", "D"], ["D", "C", "B", "A"], ["B", "C", "D"]],
+    trips: [
+      { k: "t1", l: "1", d: 0, h: "Station D", p: 0, t: [600, 602, 604, 606], s: [0] },
+      { k: "t2", l: "1", d: 1, h: "Station A", p: 1, t: [610, 612, 614, 616], s: [0] },
+      { k: "t3", l: "1", d: 0, h: "Station D", p: 2, t: [620, 622, 624], s: [0] },
+    ],
+    links: [],
+  };
+  const ix = indexData(data);
+  it("takes directions from direction_id", () => {
+    const deps = departuresFor(ix, "B", "2026-03-02");
+    assert.deepEqual(deps.map((d) => [d.trip, d.dir, d.dirId]), [["t1", "out", 0], ["t2", "in", 1], ["t3", "out", 0]]);
+  });
+  it("draws the line from its busiest end, one direction", () => {
+    assert.deepEqual(lineTree(data, "1"), { root: "A", children: { A: ["B"], B: ["C"], C: ["D"] } });
+  });
+  it("finds rides both ways", () => {
+    assert.deepEqual(ridesFor(ix, "C", "A", "2026-03-02").map((r) => r.trip), ["t2"]);
   });
 });

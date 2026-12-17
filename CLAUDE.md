@@ -127,10 +127,21 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   per agency (`src/lib/server/transit/`, `gtfsSchedule` reads `TRANSIT_DATA_URL`, else this repo's `transit-data` branch
   via Vercel's system env vars, else a local `.transit-data/` build), merged in `index.ts`: IDs namespaced by agency
   ("go:UN"), shared stations merged ("metrolinx:UN"). Routes `/api/transit/{network,departures,trip,between}` (signed in).
-  Client `src/lib/transit.ts`: settings in the synced `transit` key (home, default view, favourite trips); Nearest
-  uses the weather widget's opt-in location and is computed on the device (never sent). Card: Home / Nearest /
-  favourites; by line at Union, else to/from Union; a day's service past midnight still counts as that day; out-of-date
-  data says so. Panel (`src/widgets/transit/`): timetable, trip planner, our own line diagram, train stops, settings.
+  Tabs: one per service, registered in `src/lib/transitServices.ts` (`id` = tab ID, default `label`, `agencies`,
+  `Scene`); a new service is one entry there plus its providers. Only services with data, no placeholders. Settings
+  (synced `transit` key, pure logic in `src/lib/transitTabs.ts`, tested): `{ v: 2, tabs: [{ id, label?, hidden? }],
+  byTab: { [id]: { home, view, favorites } } }`; v1 `{ home, view, favorites }` is read as the Trains tab until the
+  first edit. Removing a tab only hides it (byTab and label kept, so adding it back restores them); at least one stays;
+  services not yet in `tabs` are appended. The last tab used is per device in `lifehq-transit-tab` (not `lifehq:`,
+  which sync uploads). `serviceNetwork` narrows the network to a tab's agencies and hub; hooks filter departures and
+  rides by agency. Networks may have no hub (`hub: null`, e.g. a subway): directions come from direction_id, boards
+  and timetables group by line + direction, line diagrams start at the busiest end.
+  Client `src/lib/transit.ts`: Nearest uses the weather widget's opt-in location and is computed on the device (never
+  sent). Card (bleed, own title, the tab's `Scene` behind it: `src/components/transit/`, static, light/dark, text only on
+  the sky or solid buttons, AA checked): tab row (hidden with one tab, scrolls sideways, never cycles), then Home /
+  Nearest / favourites; by line at Union, else to/from Union; a day's service past midnight still counts as that day;
+  out-of-date data says so. Panel (`src/widgets/transit/`, opened for the current tab's service): timetable, trip
+  planner, our own line diagram, train stops, settings (Transit tabs, then each tab's own).
   The Access and Use Agreement's legend and disclaimer (`TRANSIT_LEGEND`/`TRANSIT_DISCLAIMER`, verbatim) show in the
   panel and settings; no GO/UP/Metrolinx logos or map artwork. Never put personal stations in code, tests or docs.
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).

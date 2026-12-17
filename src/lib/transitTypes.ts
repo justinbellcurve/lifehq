@@ -24,8 +24,13 @@ export interface TransitNetworkLine {
 }
 
 export interface TransitNetwork {
-  /** Where lines meet (Union): departures there are grouped by line. */
+  /**
+   * Where lines meet (Union): departures there are grouped by line. The server sends the first
+   * agency's; `serviceNetwork` narrows it to a tab's service (null: no hub, group by line + direction).
+   */
   hub: string | null;
+  /** Each agency's hub station, if it has one. */
+  hubs: Record<string, string | null>;
   /** Each agency's schedule: when it was built and the dates it covers. */
   agencies: Record<string, { generated: string; covers: boolean; first: string | null; last: string | null; daysLeft: number }>;
   lines: TransitNetworkLine[];

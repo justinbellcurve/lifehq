@@ -56,8 +56,11 @@ export interface TransitData {
   generated: string;
   /** Every service date in the feed, sorted. */
   dates: string[];
-  /** The station where lines meet and through trains change line (Union). */
-  hub: string;
+  /**
+   * The station where lines meet and through trains change line (Union), or null for a network
+   * without one (a subway or bus network): directions then come from the feed's direction_id.
+   */
+  hub: string | null;
   lines: TransitLine[];
   stations: TransitStation[];
   patterns: string[][];
@@ -256,8 +259,10 @@ export interface Departure {
   dest: string;
   /** Epoch ms. */
   dep: number;
-  /** Toward the hub, or away from it. */
+  /** Toward the hub, or away from it (with no hub: direction_id 1 is "in", 0 is "out"). */
   dir: Direction;
+  /** GTFS direction_id, for grouping a line's departures when there's no hub. */
+  dirId: number;
   express: boolean;
   /** The train carries on past the hub as another line. */
   continues?: { line: string; dest: string };
@@ -329,7 +334,7 @@ export function indexData(data: TransitData): TransitIndex {
   const votes = new Map<string, number>();
   for (const t of data.trips) {
     const p = data.patterns[t.p];
-    const h = p.indexOf(data.hub);
+    const h = data.hub === null ? -1 : p.indexOf(data.hub);
     if (h < 0) continue;
     const k = `${t.l}:${t.d}`;
     votes.set(k, (votes.get(k) ?? 0) + (h === p.length - 1 ? 1 : h === 0 ? -1 : 0));
@@ -345,6 +350,7 @@ const linkOn = (links: [number, Set<number>][] | undefined, di: number) => links
 function directionAt(ix: TransitIndex, trip: number, pos: number, di: number): Direction {
   const t = ix.data.trips[trip];
   const p = ix.data.patterns[t.p];
+  if (ix.data.hub === null) return t.d === 1 ? "in" : "out";
   const h = p.indexOf(ix.data.hub);
   if (h >= 0 && h !== pos) return h > pos ? "in" : "out";
   if (h === pos) return "out"; // leaving the hub
@@ -373,6 +379,7 @@ export function departuresFor(ix: TransitIndex, station: string, service: string
       dest: t.h,
       dep: instantOf(service, t.t[pos], zone),
       dir: directionAt(ix, ti, pos, di),
+      dirId: t.d,
       express: !!t.x?.length,
       ...(nt && { continues: { line: nt.l, dest: nt.h } }),
     });
@@ -457,16 +464,17 @@ export function onWallDate<T>(date: string, run: (service: string) => T[], at: (
 export function lineTree(data: TransitData, line: string): { root: string; children: Record<string, string[]> } | null {
   const outbound: string[][] = [];
   for (const t of data.trips) {
-    if (t.l !== line || t.x?.length) continue;
+    // With no hub, one direction is enough to draw the line (from its busiest end).
+    if (t.l !== line || t.x?.length || (data.hub === null && t.d !== 0)) continue;
     const p = data.patterns[t.p];
-    const h = p.indexOf(data.hub);
+    const h = data.hub === null ? -1 : p.indexOf(data.hub);
     if (h === p.length - 1) outbound.push([...p].reverse());
     else outbound.push(h > 0 ? p.slice(h) : [...p]);
   }
   if (!outbound.length) return null;
   const starts = new Map<string, number>();
   for (const p of outbound) starts.set(p[0], (starts.get(p[0]) ?? 0) + 1);
-  const root = starts.has(data.hub) ? data.hub : [...starts].sort((a, b) => b[1] - a[1])[0][0];
+  const root = data.hub !== null && starts.has(data.hub) ? data.hub : [...starts].sort((a, b) => b[1] - a[1])[0][0];
   const children: Record<string, string[]> = {};
   const seen = new Set([root]);
   // Longest first, so the trunk is laid down before short trips that end early.

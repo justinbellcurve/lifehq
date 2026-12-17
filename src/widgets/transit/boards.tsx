@@ -36,16 +36,17 @@ export function StationBoard({
   onTrip: (d: Departure, opener: HTMLElement) => void;
 }) {
   const name = net.stations.find((s) => s.id === station)?.name ?? "Station";
-  const todays = useDepartures(station, today);
+  const todays = useDepartures(station, today, Object.keys(net.agencies));
   // The next day too: today's service runs past midnight (those trains are still "today's"), and a
   // direction with none left shows its next train.
-  const next = useDepartures(todays.data ? station : null, addDays(today, 1));
+  const next = useDepartures(todays.data ? station : null, addDays(today, 1), Object.keys(net.agencies));
   const nextDeps = next.data?.departures ?? [];
   const upcoming = [...(todays.data?.departures ?? []), ...nextDeps.filter((d) => d.service === today)].filter((d) => d.dep >= now - 30_000);
   const later = nextDeps.filter((d) => d.service !== today);
   const groups = todays.data ? groupDepartures([...(todays.data.departures ?? []), ...nextDeps], station, net) : [];
   const needNext = !next.data;
-  const atHub = station === net.hub;
+  // Grouped by line (at the hub, or anywhere on a network without one): 2 trains a group, one column.
+  const atHub = net.hub === null || station === net.hub;
   const stale = !!todays.data?.stale.length;
   const lines = new Map(net.lines.map((l) => [l.id, l]));
 
@@ -142,8 +143,8 @@ export function TripBoard({
 }) {
   const name = (id: string) => net.stations.find((s) => s.id === id)?.name ?? "Station";
   const lines = new Map(net.lines.map((l) => [l.id, l]));
-  const todays = useRides(from, to, today);
-  const next = useRides(todays.data ? from : null, to, addDays(today, 1));
+  const todays = useRides(from, to, today, Object.keys(net.agencies));
+  const next = useRides(todays.data ? from : null, to, addDays(today, 1), Object.keys(net.agencies));
   // Today's service runs past midnight: those trains still count as today's.
   const nextRides = next.data?.rides ?? [];
   const upcoming = [...(todays.data?.rides ?? []), ...nextRides.filter((r) => r.service === today)].filter((r) => r.dep >= now - 30_000);

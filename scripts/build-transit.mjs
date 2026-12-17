@@ -175,7 +175,8 @@ function build(feed, zip) {
   const index = new Map(list.map((d, i) => [d, i]));
 
   // Through trains, linked per service, then gathered per distinct pair with their dates.
-  const rawLinks = linkThroughTrips(
+  // (A network without a hub, e.g. a subway, has no through trains: `hub: null`.)
+  const rawLinks = !feed.hub ? [] : linkThroughTrips(
     raw
       .filter((t) => distinctOf.has(t.trip_id))
       .map((t) => {
@@ -204,7 +205,7 @@ function build(feed, zip) {
     agency: feed.agency,
     generated: new Date().toISOString(),
     dates: allDates,
-    hub: feed.hub,
+    hub: feed.hub ?? null,
     lines: lines.filter((l) => list.some((d) => d.line === l.id)),
     stations,
     patterns,

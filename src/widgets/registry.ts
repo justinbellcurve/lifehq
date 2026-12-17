@@ -53,6 +53,7 @@ export const widgets: WidgetDefinition[] = [
     description: "Next scheduled trains at your station, and your saved trips.",
     Icon: TrainIcon,
     size: "half",
+    bleed: true,
     Component: TransitWidget,
     Settings: TransitSettings,
   },
