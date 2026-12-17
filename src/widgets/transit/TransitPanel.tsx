@@ -12,7 +12,7 @@ import { TransitSettings } from "./TransitSettings";
 import { TripStops, type TripRef } from "./TripStops";
 
 /** GO Transit: timetable, trip planner, lines. TTC: map, alerts. */
-export type PanelMode = "timetable" | "planner" | "lines" | "map" | "alerts";
+export type PanelMode = "timetable" | "planner" | "lines" | "map" | "alerts" | "stops" | "routes";
 export interface PanelStart {
   mode: PanelMode;
   station?: string | null;
@@ -21,6 +21,10 @@ export interface PanelStart {
   /** A train to open on: `ride` when it came from a trip between two stations (its Book link). */
   trip?: { ref: TripRef; highlight: string[]; ride?: Ride } | null;
   settings?: boolean;
+  /** Bus tabs: a stop or route to open on ("miway:1234", "miway:23"). */
+  stop?: string | null;
+  route?: string | null;
+  date?: string;
 }
 
 const MODES: { id: PanelMode; label: string }[] = [

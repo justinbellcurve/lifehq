@@ -1,7 +1,7 @@
 // Transit tabs, on made-up services and stations. Run: npm test
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addableTabs, addTab, currentTab, migrateTransit, moveTab, removeTab, renameTab, reorderTabs, servicesByRegion, updateTab, visibleTabs } from "./transitTabs.ts";
+import { addableTabs, addStop, addTab, currentTab, migrateTransit, moveTab, removeStop, removeTab, renameStop, renameTab, reorderStops, reorderTabs, servicesByRegion, updateTab, visibleTabs } from "./transitTabs.ts";
 
 const SERVICES = ["trains", "buses"]; // "buses" is a fake second service
 const mig = (raw: unknown) => migrateTransit(raw);
@@ -109,5 +109,29 @@ describe("Add transit regions", () => {
     const ny = { country: "United States", area: "New York" };
     const g = servicesByRegion([{ id: "go", region: on }, { id: "nyc", region: ny }, { id: "ttc", region: on }, { id: "via", region: ca }]);
     assert.deepEqual(g.map((x) => [x.region, x.services.map((s) => s.id)]), [["Canada-wide", ["via"]], ["Ontario, Canada", ["go", "ttc"]], ["New York, United States", ["nyc"]]]);
+  });
+});
+
+describe("saved stops (bus tabs)", () => {
+  it("reads saved stops, dropping duplicates and junk", () => {
+    const s = migrateTransit({ v: 2, tabs: [{ id: "bus" }], byTab: { bus: { stops: [{ id: "x:1", name: " Work " }, { id: "x:1" }, { id: "" }, "x:2", { id: "x:3", name: "  " }] } } });
+    assert.deepEqual(s.byTab.bus.stops, [{ id: "x:1", name: "Work" }, { id: "x:3" }]);
+  });
+
+  it("adds once, renames (empty = the stop's own name), removes and reorders", () => {
+    let stops = addStop(addStop(addStop([], "x:1"), "x:2"), "x:1");
+    assert.deepEqual(stops, [{ id: "x:1" }, { id: "x:2" }]);
+    stops = renameStop(stops, "x:2", "  Gym ");
+    assert.deepEqual(stops[1], { id: "x:2", name: "Gym" });
+    assert.deepEqual(renameStop(stops, "x:2", " ")[1], { id: "x:2" });
+    assert.deepEqual(reorderStops(stops, ["x:2", "x:1"]).map((s) => s.id), ["x:2", "x:1"]);
+    assert.deepEqual(reorderStops(stops, ["x:2"]).map((s) => s.id), ["x:1", "x:2"]);
+    assert.deepEqual(removeStop(stops, "x:1"), [{ id: "x:2", name: "Gym" }]);
+  });
+
+  it("keeps saved stops when a tab is removed and added back", () => {
+    const s = updateTab(addTab(migrateTransit(null), "bus"), "bus", { stops: [{ id: "x:1" }] });
+    const back = addTab(removeTab(s, "bus", ["bus"]), "bus");
+    assert.deepEqual(back.byTab.bus.stops, [{ id: "x:1" }]);
   });
 });

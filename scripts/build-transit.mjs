@@ -18,12 +18,13 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { checkFeed, cleanName, gtfsMinutes, instantOf, linkThroughTrips, pruneSchedules, scheduleCoverage, skippedStops, wallAt, zoneOffsetsFor } from "../src/lib/transitModel.ts";
 import { platformService, stationSlug, towardFromHeadsign, ttcStationName } from "../src/lib/ttcModel.ts";
+import { busLabel, deltas, directionOf, encodeTrips, simplify } from "../src/lib/busModel.ts";
 
 const FEEDS = [
   { agency: "go", kind: "trips", url: "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip", hub: "UN" },
@@ -50,9 +51,16 @@ const FEEDS = [
     border: { stop: "NIAG", zone: "America/Toronto" },
     ticketing: true,
   },
+  // MiWay (Mississauga buses): far too big to load whole (1.8 M stop times), so each schedule is a
+  // folder of small files: index.json, stops/<id>.json (the departures you can board there, every
+  // date) and routes/<id>.json (stops per direction, a simplified shape). See busModel.ts.
+  { agency: "miway", kind: "stops", url: "https://www.miapp.ca/GTFS/google_transit.zip" },
 ];
 const TORONTO_ATTRIBUTION = "Contains information licensed under the Open Government Licence – Toronto.";
 const CANADA_ATTRIBUTION = "Contains information licensed under the Open Government Licence – Canada.";
+// The City's terms ask anyone passing the data on to include them, or this URL (as linked from
+// https://www.mississauga.ca/miway-transit/developer-download/).
+const MISSISSAUGA_TERMS = "http://www5.mississauga.ca/research_catalogue/CityofMississauga_TermsofUse.pdf";
 const RAIL = 2;
 /** The oldest tz database the zone offsets may come from: the one checked against VIA's published times. */
 const MIN_TZDATA = "2026e";
@@ -316,6 +324,144 @@ function ticketingOf(zip, idOf) {
   return { web: link?.web_url || null, stops };
 }
 
+// ---------- buses: one small file per stop and per route ----------
+
+async function buildBus(feed, zip, dir) {
+  const routes = readFeed(zip, "routes.txt");
+  const routeById = new Map(routes.map((r) => [r.route_id, r]));
+  const services = serviceDates(zip);
+  const info = readFeed(zip, "feed_info.txt", false)[0];
+  const [first, last] = [info?.feed_start_date, info?.feed_end_date].map((d) => (d ? iso(d) : null));
+  for (const set of services.values()) for (const d of set) if ((first && d < first) || (last && d > last)) set.delete(d);
+  const zone = readFeed(zip, "agency.txt")[0]?.agency_timezone || "America/Toronto";
+  const trips = new Map();
+  for (const t of readFeed(zip, "trips.txt")) {
+    const r = routeById.get(t.route_id);
+    if (!r || !services.get(t.service_id)?.size) continue;
+    const head = (t.trip_headsign || r.route_long_name || "").trim();
+    trips.set(t.trip_id, { route: t.route_id, svc: t.service_id, head, label: busLabel(r.route_short_name || t.route_id, head), d: directionOf(head), shape: t.shape_id });
+  }
+
+  // One pass over stop_times: departures per stop (never pickup_type 1: you can't board there), and
+  // each trip's stops in order (for the route files).
+  const perStop = new Map(); // stop → group key → svc → [[min, trip, seq]]
+  const tripStops = new Map(); // trip → [[seq, stop]]
+  let rows = 0;
+  let dropOnly = 0;
+  for await (const st of streamFeed(zip, "stop_times.txt")) {
+    const t = trips.get(st.trip_id);
+    if (!t) continue;
+    rows++;
+    const seq = Number(st.stop_sequence);
+    (tripStops.get(st.trip_id) ?? tripStops.set(st.trip_id, []).get(st.trip_id)).push([seq, st.stop_id]);
+    if (st.pickup_type === "1") {
+      dropOnly++;
+      continue;
+    }
+    const groups = perStop.get(st.stop_id) ?? perStop.set(st.stop_id, new Map()).get(st.stop_id);
+    const key = `${t.route}\u0000${t.label}\u0000${t.d}\u0000${t.head}`;
+    const svcs = groups.get(key) ?? groups.set(key, new Map()).get(key);
+    (svcs.get(t.svc) ?? svcs.set(t.svc, []).get(t.svc)).push([gtfsMinutes(st.departure_time || st.arrival_time), st.trip_id, seq]);
+  }
+
+  const out = (name, data) => {
+    const path = join(dir, name);
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, JSON.stringify(data));
+  };
+  const usedSvc = new Set();
+  for (const [stop, groups] of perStop) {
+    const list = [];
+    for (const [key, svcs] of groups) {
+      const [r, l, d, h] = key.split("\u0000");
+      const s = {};
+      for (const [svc, deps] of svcs) {
+        deps.sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+        s[svc] = { t: deltas(deps.map((x) => x[0])), ...encodeTrips(deps.map((x) => x[1])), q: deps.map((x) => x[2]) };
+        usedSvc.add(svc);
+      }
+      list.push({ r, l, d, h, s });
+    }
+    list.sort((a, b) => a.l.localeCompare(b.l, "en", { numeric: true }) || a.d.localeCompare(b.d) || a.h.localeCompare(b.h));
+    out(`stops/${stop}.json`, { v: 1, stop, groups: list });
+  }
+
+  // Routes: per label + direction, the stop pattern most trips run, its headsign and shape.
+  const variants = new Map(); // route → "label|d" → { patterns, heads, shapes }
+  for (const [trip, list] of tripStops) {
+    const t = trips.get(trip);
+    list.sort((a, b) => a[0] - b[0]);
+    const byRoute = variants.get(t.route) ?? variants.set(t.route, new Map()).get(t.route);
+    const k = `${t.label}|${t.d}`;
+    const v = byRoute.get(k) ?? byRoute.set(k, { l: t.label, d: t.d, patterns: new Map(), heads: new Map(), shapes: new Map() }).get(k);
+    const p = list.map((x) => x[1]).join(">");
+    v.patterns.set(p, (v.patterns.get(p) ?? 0) + 1);
+    v.heads.set(t.head, (v.heads.get(t.head) ?? 0) + 1);
+    if (t.shape) v.shapes.set(t.shape, (v.shapes.get(t.shape) ?? 0) + 1);
+  }
+  const top = (m) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const wantShapes = new Set([...variants.values()].flatMap((m) => [...m.values()].map((v) => top(v.shapes)).filter(Boolean)));
+  const shapePts = new Map();
+  for await (const s of streamFeed(zip, "shapes.txt")) {
+    if (!wantShapes.has(s.shape_id)) continue;
+    (shapePts.get(s.shape_id) ?? shapePts.set(s.shape_id, []).get(s.shape_id)).push([Number(s.shape_pt_sequence), Number(s.shape_pt_lat), Number(s.shape_pt_lon)]);
+  }
+  const summaries = [];
+  for (const r of routes) {
+    const vs = [...(variants.get(r.route_id)?.values() ?? [])].sort((a, b) => a.l.localeCompare(b.l, "en", { numeric: true }) || a.d.localeCompare(b.d));
+    if (!vs.length) continue;
+    const files = vs.map((v) => {
+      const pts = (shapePts.get(top(v.shapes)) ?? []).sort((a, b) => a[0] - b[0]).map(([, la, lo]) => [la, lo]);
+      return { l: v.l, d: v.d, h: top(v.heads), stops: top(v.patterns).split(">"), shape: simplify(pts).map(([la, lo]) => [Math.round(la * 1e5) / 1e5, Math.round(lo * 1e5) / 1e5]) };
+    });
+    out(`routes/${r.route_id}.json`, { v: 1, route: r.route_id, variants: files });
+    summaries.push({ id: r.route_id, short: r.route_short_name || r.route_id, name: (r.route_long_name || "").trim(), color: `#${(r.route_color || "555555").toLowerCase()}`, text: `#${(r.route_text_color || "ffffff").toLowerCase()}`, variants: files.map((v) => ({ l: v.l, d: v.d, h: v.h })) });
+  }
+  summaries.sort((a, b) => a.short.localeCompare(b.short, "en", { numeric: true }));
+
+  // Stops: sign number, name, the directions served, and whether you can board at all.
+  const dates = [...new Set([...usedSvc].flatMap((s) => [...services.get(s)]))].sort();
+  const dateIdx = new Map(dates.map((d, i) => [d, i]));
+  const stops = [];
+  for (const s of readFeed(zip, "stops.txt")) {
+    if (s.location_type === "1") continue; // terminals as a whole ("places"): buses stop at their platforms
+    if (!tripStops.size) break;
+    const groups = perStop.get(s.stop_id);
+    const dirs = groups ? [...new Set([...groups.keys()].map((k) => k.split("\u0000")[2]).filter(Boolean))].sort().join("") : "";
+    stops.push([s.stop_id, s.stop_code || "", s.stop_name.trim(), Math.round(Number(s.stop_lat) * 1e6) / 1e6, Math.round(Number(s.stop_lon) * 1e6) / 1e6, dirs, groups ? 1 : 0]);
+  }
+  const served = new Set([...tripStops.values()].flatMap((l) => l.map((x) => x[1])));
+  const index = {
+    v: 1,
+    agency: feed.agency,
+    generated: new Date().toISOString(),
+    ...(zone !== "America/Toronto" && { zone }),
+    dates,
+    services: Object.fromEntries([...usedSvc].sort().map((s) => [s, [...services.get(s)].map((d) => dateIdx.get(d)).sort((a, b) => a - b)])),
+    routes: summaries,
+    stops: stops.filter((s) => served.has(s[0])),
+  };
+  out("index.json", index);
+  return { index, rows, dropOnly, noBoarding: index.stops.filter((s) => !s[6]).length };
+}
+
+/** Every file of a folder, in order: for the content hash of a bus schedule. */
+function hashDir(dir, skip) {
+  const h = createHash("sha1");
+  const walk = (d) => {
+    for (const f of readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = join(d, f.name);
+      if (f.isDirectory()) walk(p);
+      else {
+        h.update(f.name);
+        h.update(p === skip.path ? skip.content : readFileSync(p));
+      }
+    }
+  };
+  walk(dir);
+  return h.digest("hex").slice(0, 8);
+}
+
 // ---------- TTC: rapid transit frequencies ----------
 
 /** Streams one file of the zip, line by line (stop_times.txt has millions of rows). */
@@ -486,7 +632,7 @@ const stationList = (data) => data.stations.map((s) => ({ id: s.id, lat: s.lat, 
 for (const feed of FEEDS) {
   const previous = previousSchedules(feed.agency);
   const newestPrev = previous.toSorted((a, b) => b.generated.localeCompare(a.generated))[0];
-  const prevLines = newestPrev ? linesOf(JSON.parse(readFileSync(newestPrev.from, "utf8"))) : [];
+  const prevLines = newestPrev ? (feed.kind === "stops" ? JSON.parse(readFileSync(join(newestPrev.from, "index.json"), "utf8")).routes.map((r) => r.id) : linesOf(JSON.parse(readFileSync(newestPrev.from, "utf8")))) : [];
   const report = { source: "previous", errors: [], warnings: [] };
   let entries = previous;
   try {
@@ -495,31 +641,52 @@ for (const feed of FEEDS) {
     if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
     const zip = join(tmp, `${feed.agency}.zip`);
     writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
-    const data = feed.kind === "frequency" ? await buildTtc(feed, zip) : build(feed, zip);
-    const trips = feed.kind === "frequency" ? Object.keys(data.service).length : data.trips.length;
-    const check = checkFeed({ agency: feed.agency, dates: data.dates, lines: linesOf(data), trips, stations: stationList(data) }, TODAY, prevLines);
-    // Shipped zone offsets are only as good as this machine's tz database: an older one would move
-    // every western train by an hour, so the last good copy is kept instead.
-    if (data.offsets && !(data.tzdata >= MIN_TZDATA)) check.errors.push(`zone offsets need tzdata ${MIN_TZDATA} or later; this machine has ${data.tzdata ?? "none"}`);
-    report.errors = check.errors;
-    report.warnings = check.warnings;
-    if (check.errors.length) throw new Error(check.errors.join("; "));
-    // Named by its first date and content, so an unchanged feed keeps its file (and its "generated").
-    const { generated, ...content } = data;
-    const json = JSON.stringify(data);
-    const file = `${feed.agency}-${data.dates[0]}-${createHash("sha1").update(JSON.stringify(content)).digest("hex").slice(0, 8)}.json`;
-    if (!previous.some((e) => e.file === file)) {
-      writeFileSync(join(tmp, file), json);
-      entries = [...previous, { file, generated, dates: data.dates, from: join(tmp, file) }];
+    if (feed.kind === "stops") {
+      // A folder per schedule, named by its first date and content like the single files.
+      const work = join(tmp, `${feed.agency}-build`);
+      const { index, rows, dropOnly, noBoarding } = await buildBus(feed, zip, work);
+      const check = checkFeed({ agency: feed.agency, dates: index.dates, lines: index.routes.map((r) => r.id), trips: index.routes.length && rows, stations: index.stops.map(([id, , , lat, lon]) => ({ id, lat, lon })) }, TODAY, prevLines);
+      report.errors = check.errors;
+      report.warnings = check.warnings;
+      if (check.errors.length) throw new Error(check.errors.join("; "));
+      const { generated, ...content } = index;
+      const folder = `${feed.agency}-${index.dates[0]}-${hashDir(work, { path: join(work, "index.json"), content: JSON.stringify(content) })}`;
+      if (!previous.some((e) => e.file === folder)) {
+        cpSync(work, join(tmp, folder), { recursive: true });
+        entries = [...previous, { file: folder, generated, dates: index.dates, from: join(tmp, folder) }];
+      }
+      report.source = "new";
+      report.size = { stops: index.stops.length, routes: index.routes.length, "stop times": rows, "drop-off only": dropOnly, "stops without boarding": noBoarding };
+    } else {
+      const data = feed.kind === "frequency" ? await buildTtc(feed, zip) : build(feed, zip);
+      const trips = feed.kind === "frequency" ? Object.keys(data.service).length : data.trips.length;
+      const check = checkFeed({ agency: feed.agency, dates: data.dates, lines: linesOf(data), trips, stations: stationList(data) }, TODAY, prevLines);
+      // Shipped zone offsets are only as good as this machine's tz database: an older one would move
+      // every western train by an hour, so the last good copy is kept instead.
+      if (data.offsets && !(data.tzdata >= MIN_TZDATA)) check.errors.push(`zone offsets need tzdata ${MIN_TZDATA} or later; this machine has ${data.tzdata ?? "none"}`);
+      report.errors = check.errors;
+      report.warnings = check.warnings;
+      if (check.errors.length) throw new Error(check.errors.join("; "));
+      // Named by its first date and content, so an unchanged feed keeps its file (and its "generated").
+      const { generated, ...content } = data;
+      const json = JSON.stringify(data);
+      const file = `${feed.agency}-${data.dates[0]}-${createHash("sha1").update(JSON.stringify(content)).digest("hex").slice(0, 8)}.json`;
+      if (!previous.some((e) => e.file === file)) {
+        writeFileSync(join(tmp, file), json);
+        entries = [...previous, { file, generated, dates: data.dates, from: join(tmp, file) }];
+      }
+      report.source = "new";
+      report.size = { [feed.kind === "frequency" ? "platforms" : "trips"]: trips, bytes: json.length };
     }
-    report.source = "new";
-    report.size = { [feed.kind === "frequency" ? "platforms" : "trips"]: trips, bytes: json.length };
   } catch (e) {
     if (e.skipped) report.skipped = true;
     else report.errors = report.errors.length ? report.errors : [e.message];
   }
   entries = pruneSchedules(entries, TODAY);
-  for (const e of entries) copyFileSync(e.from, join(OUT, e.file));
+  for (const e of entries) {
+    if (feed.kind === "stops") cpSync(e.from, join(OUT, e.file), { recursive: true });
+    else copyFileSync(e.from, join(OUT, e.file));
+  }
   if (entries.length) writeFileSync(join(OUT, `${feed.agency}.json`), JSON.stringify({ v: 2, agency: feed.agency, kind: feed.kind, schedules: entries.map((e) => ({ file: e.file, generated: e.generated, dates: e.dates })) }));
   else report.source = "none";
   const cover = scheduleCoverage(entries, TODAY);
@@ -539,7 +706,7 @@ writeFileSync(join(OUT, "status.json"), JSON.stringify(status, null, 2));
 writeFileSync(join(OUT, "vercel.json"), JSON.stringify({ git: { deploymentEnabled: false } }, null, 2) + "\n");
 writeFileSync(
   join(OUT, "README.md"),
-  `# Transit schedule data\n\nSchedules for the LifeHQ Transit widget, rebuilt daily from the official GTFS feeds by\n\`scripts/build-transit.mjs\` on main. This branch holds one commit, replaced each day.\n\n## GO Transit and UP Express data\n\n${LEGEND}\n\n${DISCLAIMER}\n\n## TTC data\n\n${TORONTO_ATTRIBUTION}\n\n## VIA Rail data\n\n${CANADA_ATTRIBUTION}\n`,
+  `# Transit schedule data\n\nSchedules for the LifeHQ Transit widget, rebuilt daily from the official GTFS feeds by\n\`scripts/build-transit.mjs\` on main. This branch holds one commit, replaced each day.\n\n## GO Transit and UP Express data\n\n${LEGEND}\n\n${DISCLAIMER}\n\n## TTC data\n\n${TORONTO_ATTRIBUTION}\n\n## VIA Rail data\n\n${CANADA_ATTRIBUTION}\n\n## MiWay data\n\nContains data from the City of Mississauga, used under the City of Mississauga Terms of Use: ${MISSISSAUGA_TERMS}. Anyone receiving this data from here is bound by those terms. The City has not endorsed this app.\n`,
 );
 
 const published = Object.values(status.agencies).filter((a) => a.source !== "none").length;

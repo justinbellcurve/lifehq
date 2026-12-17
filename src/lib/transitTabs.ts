@@ -11,11 +11,20 @@ export interface FavoriteTrip {
   to: string;
 }
 
+/** A bus stop saved on a stop-based tab (MiWay), with the user's own name for it. */
+export interface SavedStop {
+  /** "miway:1234" */
+  id: string;
+  name?: string;
+}
+
 export interface TabSettings {
   home?: string;
-  /** "home", "nearest" or a favourite trip's id ("from>to"). */
+  /** "home", "nearest", a favourite trip's id ("from>to") or, on a bus tab, a saved stop's ID. */
   view?: string;
   favorites?: FavoriteTrip[];
+  /** Bus tabs: saved stops, in the order shown. */
+  stops?: SavedStop[];
 }
 
 export interface TransitTab {
@@ -49,6 +58,16 @@ function cleanTab(raw: unknown): TabSettings {
       (f): f is FavoriteTrip => isObject(f) && typeof f.from === "string" && typeof f.to === "string" && !!f.from && !!f.to && f.from !== f.to,
     );
     if (favs.length) out.favorites = favs.map((f) => ({ from: f.from, to: f.to }));
+  }
+  if (Array.isArray(raw.stops)) {
+    const seen = new Set<string>();
+    const stops: SavedStop[] = [];
+    for (const s of raw.stops) {
+      if (!isObject(s) || typeof s.id !== "string" || !s.id || seen.has(s.id)) continue;
+      seen.add(s.id);
+      stops.push({ id: s.id, ...(typeof s.name === "string" && s.name.trim() && { name: s.name.trim().slice(0, 40) }) });
+    }
+    if (stops.length) out.stops = stops;
   }
   return out;
 }
@@ -152,6 +171,25 @@ export function updateTab(s: TransitSettingsV2, id: string, patch: Partial<TabSe
   const next: TabSettings = { ...s.byTab[id], ...patch };
   for (const k of Object.keys(next) as (keyof TabSettings)[]) if (next[k] === undefined) delete next[k];
   return { ...s, byTab: { ...s.byTab, [id]: next } };
+}
+
+// ---------- saved stops (bus tabs) ----------
+
+/** Save a stop at the end (once). */
+export const addStop = (stops: readonly SavedStop[], id: string): SavedStop[] => (stops.some((s) => s.id === id) ? [...stops] : [...stops, { id }]);
+
+/** Rename a saved stop; an empty name goes back to the stop's own. */
+export function renameStop(stops: readonly SavedStop[], id: string, name: string): SavedStop[] {
+  const n = name.trim().slice(0, 40);
+  return stops.map((s) => (s.id === id ? (n ? { id, name: n } : { id }) : s));
+}
+
+export const removeStop = (stops: readonly SavedStop[], id: string): SavedStop[] => stops.filter((s) => s.id !== id);
+
+/** The saved stops in a new order (a drop); ignored unless it has exactly the same stops. */
+export function reorderStops(stops: readonly SavedStop[], order: readonly string[]): SavedStop[] {
+  if (order.length !== stops.length || !stops.every((s) => order.includes(s.id))) return [...stops];
+  return order.map((id) => stops.find((s) => s.id === id)!);
 }
 
 // ---------- regions (the Add transit list) ----------

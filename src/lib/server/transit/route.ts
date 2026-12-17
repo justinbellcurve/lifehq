@@ -23,3 +23,9 @@ export const CACHE = { "Cache-Control": "private, max-age=300" };
 
 /** "ttc:sheppard-yonge" → "sheppard-yonge" */
 export const ttcSlug = (v: string | null) => (v && /^ttc:[a-z0-9-]{1,40}$/.test(v) ? v.slice(4) : null);
+
+/** "miway:0001" → { agency: "miway", id: "0001" }, for an agency with bus data. */
+export function busId(v: string | null, agencies: Record<string, unknown>) {
+  const m = v?.match(/^([a-z]{1,12}):([A-Za-z0-9_.-]{1,40})$/);
+  return m && Object.hasOwn(agencies, m[1]) ? { agency: m[1], id: m[2] } : null;
+}

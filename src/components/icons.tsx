@@ -137,6 +137,13 @@ export const SubwayIcon = make(
     <path d="M8 13h8M10 20l.8-2.5M14 20l-.8-2.5" />
   </>,
 );
+/** A city bus from the front (generic: no agency's symbol). */
+export const BusIcon = make(
+  <>
+    <rect x="5" y="3" width="14" height="15" rx="2.5" />
+    <path d="M5 11h14M8 6h8M8.5 14.5h.01M15.5 14.5h.01M7.5 18v2.5M16.5 18v2.5" />
+  </>,
+);
 export const SwapIcon = make(<path d="M8 4v15M4.5 7.5 8 4l3.5 3.5M16 20V5M19.5 16.5 16 20l-3.5-3.5" />);
 export const LocateIcon = make(
   <>

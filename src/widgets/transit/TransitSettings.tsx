@@ -23,6 +23,7 @@ import type { TransitSettingsV2 } from "@/lib/transitTabs";
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { useNow } from "@/lib/useNow";
 import { AddTransitList } from "./AddTransit";
+import { BusTabSettings } from "./BusSettings";
 import { DataNotice, StationSelect } from "./parts";
 
 /**
@@ -46,9 +47,13 @@ export function TransitSettings({ section }: { section?: string }) {
   return (
     <div className="grid gap-8">
       <TabsSection t={t} startAdding={section === "add" || (!!section && !t.tabs.some((x) => x.id === section))} />
-      {t.tabs.map((tab) => (
-        <TabSection key={tab.id} tab={tab} net={serviceNetwork(net, tab.service)} titled={t.tabs.length > 1} />
-      ))}
+      {t.tabs.map((tab) =>
+        tab.service.kind === "stops" ? (
+          <BusTabSettings key={tab.id} tab={tab} titled={t.tabs.length > 1} />
+        ) : (
+          <TabSection key={tab.id} tab={tab} net={serviceNetwork(net, tab.service)} titled={t.tabs.length > 1} />
+        ),
+      )}
     </div>
   );
 }
@@ -109,7 +114,7 @@ function TabsSection({ t, startAdding = false }: { t: ReturnType<typeof useTrans
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <ol className="grid gap-1" aria-label="Transit tabs">
               {rows.map((tab) => (
-                <SortableTab key={tab.id} id={tab.id} label={tab.title}>
+                <SortableRow key={tab.id} id={tab.id} label={tab.title}>
                   {editing === tab.id ? (
                     <form
                       className="flex min-w-0 flex-1 items-center gap-2"
@@ -171,7 +176,7 @@ function TabsSection({ t, startAdding = false }: { t: ReturnType<typeof useTrans
                       </button>
                     </>
                   )}
-                </SortableTab>
+                </SortableRow>
               ))}
             </ol>
           </SortableContext>
@@ -207,8 +212,8 @@ function TabsSection({ t, startAdding = false }: { t: ReturnType<typeof useTrans
   );
 }
 
-/** A tab row; only the handle starts a drag (so the panel still scrolls on a phone). */
-function SortableTab({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+/** A sortable row (tabs, saved stops); only the handle starts a drag (so the panel still scrolls on a phone). */
+export function SortableRow({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   return (
     <li

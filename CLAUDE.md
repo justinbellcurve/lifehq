@@ -236,6 +236,34 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   are picked with `StationSearch` (combobox; `searchStations`/`foldName`: accents and case ignored, "Montreal" finds
   "Montréal"), also in its settings. `IntercityScene`: a generic train in mountains and forest, no VIA logo, wordmark
   or livery. Notice: "Contains information licensed under the Open Government Licence – Canada."
+  MiWay tab (`kind: "stops"`, Mississauga buses; the stop-based parts are generic so TTC and GO buses can reuse them):
+  far too big to load whole (1.8 M stop times), so the build (`buildBus`) publishes each schedule as a folder
+  `miway-<first date>-<hash>/` (listed in `miway.json` like the files): `index.json` (dates, service_id → dates, routes
+  with their label + direction variants, stops `[id, sign number, name, lat, lon, directions, boarding]`; ~250 KB, 65 KB
+  gzip), `stops/<id>.json` (only departures you can board: pickup_type 1 never appears; per route + label + direction +
+  headsign + service_id: delta-encoded minutes, trip IDs (as delta numbers when all numeric) and stop_sequence; median
+  0.6 KB gzip, max 4 KB) and `routes/<id>.json` (per label + direction: the usual stop pattern, the headsign, a
+  simplified shape). A request reads one stop or route file. Pure logic in `src/lib/busModel.ts` (tested, `bus.test.ts`):
+  `busLabel` (a headsign's own branch label, "14A" on route 14, never grouped with the main route), `directionOf`
+  (the headsign's N/S/E/W/L letter → "Eastbound", "Loop"), departures keyed trip + service date + stop_sequence (a trip
+  can pass a stop twice: both shown), `mergeLive`: a time is "Live" only when its trip has a bus in VehiclePositions and
+  an update at that stop_sequence (TripUpdates also lists unstarted trips at scheduled times); cancellations and
+  skipped stops apply on every trip; a feed over 2 min old, or a failed fetch, means scheduled times and the card says
+  so. `groupArrivals` keeps the next 3 buses you can catch per label + direction (cancelled ones among them, marked).
+  Server `src/lib/server/transit/bus.ts`: realtime (TripUpdates + VehiclePositions, alerts) fetched on the server only,
+  once per 30 s (alerts 60 s) and shared; `MIWAY_RT_URL` replaces the feeds' base for tests (`/trips`, `/vehicles`,
+  `/alerts`). Data files: `fetchDataFile` tries twice (raw.githubusercontent.com can 429 Vercel), then the last copy of
+  that stop or route; only then "the schedule isn't available", never "no buses". Routes `/api/transit/bus/{network,
+  stop,day,route,alerts}`; `TRANSIT_TEST_CLOCK=1` lets tests pass `at` to `stop`. Card (`BusCard`): chips for saved stops
+  and Nearest (on the device; stops with no boarding left out), rows "23 Eastbound: 4, 19, 34 min" (soonest first,
+  clock times past an hour, live ones marked), an alert badge when a shown route or the stop is affected; with no stops
+  saved, the stop search and Near me. Panel (`BusPanel`): Stops (search by name, intersection or sign number, each with
+  its direction; "Drop-off only" marked), Routes (its stops in order per direction on our own `RouteMap`, with its buses
+  now), Alerts; a stop's buses (Save stop) and its timetable by date. Settings (`BusSettings`): saved stops (synced
+  `byTab[tab].stops: [{ id, name? }]`; add, rename, drag to reorder, remove with Undo) and what the card shows first.
+  `BusScene`: a generic pale bus on a suburban street at dusk, no MiWay or City logo, wordmark or livery. Terms: the
+  City of Mississauga Terms of Use (open licence; whoever passes the data on includes the Terms or their URL, no
+  endorsement or City marks): linked in the notice and in the data branch's README.
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn

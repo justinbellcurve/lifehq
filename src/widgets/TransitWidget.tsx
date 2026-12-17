@@ -9,6 +9,8 @@ import { useNow } from "@/lib/useNow";
 import { useCurrentLocation } from "@/lib/weather";
 import { ScrollRow } from "@/components/ScrollRow";
 import { AddTransitPanel } from "./transit/AddTransit";
+import { BusCard } from "./transit/BusCard";
+import { BusPanel } from "./transit/BusPanel";
 import { StationBoard, TripBoard } from "./transit/boards";
 import { TransitPanel, type PanelStart } from "./transit/TransitPanel";
 import { TtcCard } from "./transit/TtcCard";
@@ -101,7 +103,13 @@ export function TransitWidget() {
         </header>
         {tab ? (
           <div id="transit-tabpanel" role="tabpanel" aria-labelledby={`transit-tab-${tab.id}`} className="flex flex-1 flex-col">
-            {tab.service.kind === "frequency" ? (
+            {tab.service.kind === "stops" ? (
+              now && today ? (
+                <BusCard key={tab.id} tab={tab} now={now} today={today} onOpen={(el, start) => openPanel(tab.id, el, start)} />
+              ) : (
+                <p className="text-sm text-muted">Loading…</p>
+              )
+            ) : tab.service.kind === "frequency" ? (
               now && today && !network.loading ? (
                 <TtcCard key={tab.id} tab={tab} net={net} now={now} today={today} onOpen={(el, start) => openPanel(tab.id, el, start)} nearest={Nearest} />
               ) : (
@@ -136,6 +144,19 @@ export function TransitWidget() {
         )}
       </div>
       <AddTransitPanel open={adding} onClose={() => setAdding(false)} returnFocusRef={addRef} />
+      {/* Bus tabs load their own stops and routes, so they don't wait for the rail network. */}
+      {now && today && panelService?.kind === "stops" && (
+        <BusPanel
+          key={panel.session}
+          open={panel.open}
+          onClose={() => setPanel((p) => ({ ...p, open: false }))}
+          returnFocusRef={openerRef}
+          tab={panel.service}
+          today={today}
+          now={now.getTime()}
+          start={panel.start}
+        />
+      )}
       {panelNet && now && today && panelService?.kind === "frequency" && (
         <TtcPanel
           key={panel.session}

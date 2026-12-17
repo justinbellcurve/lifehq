@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
-import { SubwayIcon, TrainIcon, type Icon } from "@/components/icons";
+import { BusIcon, SubwayIcon, TrainIcon, type Icon } from "@/components/icons";
+import { BusScene } from "@/components/transit/BusScene";
 import { IntercityScene } from "@/components/transit/IntercityScene";
 import { SubwayScene } from "@/components/transit/SubwayScene";
 import { TrainsScene } from "@/components/transit/TrainsScene";
@@ -32,11 +33,14 @@ export interface TransitService {
    * "trips": scheduled departures, timetables and a trip planner (regional rail). "frequency": how often
    * trains run, live arrivals where trustworthy, line alerts and a map (subway and LRT). "intercity":
    * trains days apart across time zones (favourite trips first, the next trains over 14 days, each
-   * time in its station's own zone).
+   * time in its station's own zone). "stops": buses (saved stops, each route and direction's next buses
+   * in minutes, live where a bus is on its way; route maps).
    */
-  kind: "trips" | "frequency" | "intercity";
+  kind: "trips" | "frequency" | "intercity" | "stops";
   /** What its data is and the attribution its licence requires, shown with this service only. */
   notice: readonly string[];
+  /** Links under the notice (terms its licence asks to pass on). */
+  noticeLinks?: readonly { label: string; href: string }[];
   /** The operator's own website: the card links to it, and Book falls back to it when the feed lacks an ID. */
   site?: string;
 }
@@ -47,6 +51,9 @@ export const TRANSIT_LEGEND =
 export const TRANSIT_DISCLAIMER =
   "The Data is provided on an “as is” and “as available” basis. You acknowledge that the Data provided may not be cleansed, completed or reconciled to ensure its accuracy and that any use, reproduction or redistribution of the Data shall be at your own risk. Metrolinx makes no representations or warranties of any kind, express or implied, with respect to the Data and hereby disclaims all warranties, express or implied, including but not limited to implied warranties of merchantability, fitness for a particular purpose, accuracy and non-infringement.";
 
+
+/** The City of Mississauga's Terms of Use: anyone passing on its data must include them, or this URL. */
+export const MISSISSAUGA_TERMS = "http://www5.mississauga.ca/research_catalogue/CityofMississauga_TermsofUse.pdf";
 
 const ONTARIO: Region = { country: "Canada", area: "Ontario" };
 const CANADA: Region = { country: "Canada" };
@@ -94,6 +101,23 @@ export const TRANSIT_SERVICES: readonly TransitService[] = [
       "How often trains run is from the published schedule. Live times and alerts come from the TTC’s real-time feeds and can change.",
       "Contains information licensed under the Open Government Licence – Toronto.",
     ],
+  },
+  {
+    id: "miway",
+    name: "MiWay",
+    label: "MiWay",
+    description: "Mississauga buses: the next buses at your stops, live where a bus is on its way.",
+    region: ONTARIO,
+    Icon: BusIcon,
+    agencies: ["miway"],
+    Scene: BusScene,
+    kind: "stops",
+    notice: [
+      "“Live” times are predictions for buses already on the road; other times are scheduled. Both can change.",
+      "Contains data from the City of Mississauga, used under its Terms of Use. The City hasn’t endorsed this app.",
+    ],
+    noticeLinks: [{ label: "City of Mississauga Terms of Use", href: MISSISSAUGA_TERMS }],
+    site: "https://www.mississauga.ca/miway-transit/",
   },
 ];
 

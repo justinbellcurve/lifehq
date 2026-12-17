@@ -32,6 +32,19 @@ async function fetchJson(file: string): Promise<unknown> {
   return JSON.parse(text);
 }
 
+/**
+ * A published data file, tried twice: GitHub's raw host can rate-limit (429) shared servers like
+ * Vercel's, and a moment later it usually answers. Callers keep their last good copy for when both fail.
+ */
+export async function fetchDataFile(file: string): Promise<unknown> {
+  try {
+    return await fetchJson(file);
+  } catch {
+    await new Promise((r) => setTimeout(r, 400));
+    return fetchJson(file);
+  }
+}
+
 const validFile = (f: unknown): f is string => typeof f === "string" && /^[a-z]+-[\w.-]+\.json$/.test(f);
 
 export interface ScheduleSet<T> {

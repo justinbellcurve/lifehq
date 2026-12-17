@@ -60,6 +60,11 @@ export function DataNotice({ service }: { service: TransitService }) {
       {service.notice.map((p) => (
         <p key={p}>{p}</p>
       ))}
+      {service.noticeLinks?.map((l) => (
+        <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="justify-self-start font-medium underline">
+          {l.label}
+        </a>
+      ))}
     </div>
   );
 }

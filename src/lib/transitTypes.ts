@@ -1,4 +1,5 @@
 /* Shapes the /api/transit routes return (shared by the server and the client). */
+import type { ArrivalGroup, BusRouteSummary, BusRouteVariant, BusStopRow, LiveStatus } from "./busModel";
 import type { ZoneOffsets } from "./transitModel";
 import type { LineAlert, PlatformService } from "./ttcModel";
 
@@ -81,4 +82,75 @@ export interface TtcAlerts {
   updated: number;
   lines: { id: string; name: string; color: string; text: string }[];
   alerts: (LineAlert & { timing: "current" | "planned" })[];
+}
+
+// ---------- buses (/api/transit/bus/*) ----------
+
+/** Stops and routes for search and Nearest (worked out on the device). Stop IDs are namespaced ("miway:0001"). */
+export interface BusNetwork {
+  agency: string;
+  generated: string;
+  /** Whether the schedule covers today, else when the next one starts and when it all ends. */
+  covers: boolean;
+  starts: string | null;
+  last: string | null;
+  stops: BusStopRow[];
+  routes: BusRouteSummary[];
+}
+
+export interface BusAlert {
+  id: string;
+  header: string;
+  description: string;
+  effect: string;
+  /** route_ids it affects (directly, or at one of its stops). */
+  routes: string[];
+  /** stop_ids it names. */
+  stops: string[];
+  timing: "current" | "planned";
+  start?: number;
+  end?: number;
+}
+
+export interface BusLive {
+  /** "ok" (live where a bus is on its way), "stale" (over 2 min old) or "failed": then all times are scheduled. */
+  status: LiveStatus;
+  /** When the feed was generated (ms). */
+  updated?: number;
+}
+
+export interface BusStopInfo {
+  id: string;
+  code: string;
+  name: string;
+  /** Directions served ("E", "NS"). */
+  dirs: string;
+  /** false: drop-off only. */
+  boarding: boolean;
+}
+
+export interface BusStopView {
+  stop: BusStopInfo;
+  now: number;
+  live: BusLive;
+  /** Per route label + direction, its next 3 buses; soonest first. */
+  groups: ArrivalGroup[];
+  /** Current alerts for this stop or a route shown; null when alerts can't be read. */
+  alerts: BusAlert[] | null;
+}
+
+export interface BusDay {
+  date: string;
+  /** false: no schedule has this date yet. */
+  runs: boolean;
+  groups: { title: string; label: string; dir: string; route: string; head: string; times: number[] }[];
+}
+
+export interface BusRouteView {
+  route: BusRouteSummary;
+  variants: (Omit<BusRouteVariant, "stops"> & { stops: { id: string; code: string; name: string; lat: number; lon: number; boarding: boolean }[] })[];
+  live: BusLive;
+  /** Buses on this route now (only with a fresh feed). */
+  vehicles: { lat: number; lon: number; bearing?: number }[];
+  alerts: BusAlert[] | null;
 }

@@ -7,22 +7,27 @@ import { addZoneOffsets, TRANSIT_ZONE, wallAt, zoneOffset, type Departure, type 
 import { TRANSIT_SERVICE_IDS, TRANSIT_SERVICES, serviceById, type TransitService } from "./transitServices";
 import {
   addableTabs,
+  addStop,
   addTab,
   currentTab,
   migrateTransit,
   moveTab,
+  removeStop,
   removeTab,
+  renameStop,
   renameTab,
+  reorderStops,
   reorderTabs,
   updateTab,
   visibleTabs,
   type FavoriteTrip,
+  type SavedStop,
   type TabSettings,
   type TransitSettingsV2,
 } from "./transitTabs";
-import type { TransitNetwork, TransitNetworkStation, TtcAlerts, TtcLive, TtcStationView } from "./transitTypes";
+import type { BusAlert, BusDay, BusNetwork, BusRouteView, BusStopView, TransitNetwork, TransitNetworkStation, TtcAlerts, TtcLive, TtcStationView } from "./transitTypes";
 
-export type { FavoriteTrip };
+export type { FavoriteTrip, SavedStop };
 
 /*
  * Client side of the Transit widget: the network (stations, lines), departures, trips and trips
@@ -39,6 +44,31 @@ const ttcStationRemote = createRemote<TtcStationView>({ freshMs: 30 * 60_000 });
 const ttcLiveRemote = createRemote<TtcLive>({ freshMs: 30_000, retryMs: 30_000 });
 const ttcAlertsRemote = createRemote<TtcAlerts>({ freshMs: 60_000, retryMs: 60_000 });
 const nextRemote = createRemote<NextTrains>({ freshMs: 10 * 60_000 });
+// Buses: stops and routes for search (hours), and a stop's or route's live view every 30 s, only
+// while it's on screen and the page is visible (the server shares one fetch of the feeds).
+const busNetworkRemote = createRemote<BusNetwork>({ freshMs: 6 * 3_600_000 });
+const busStopRemote = createRemote<BusStopView>({ freshMs: 30_000, retryMs: 30_000 });
+const busDayRemote = createRemote<BusDay>({ freshMs: 6 * 3_600_000 });
+const busRouteRemote = createRemote<BusRouteView>({ freshMs: 30_000, retryMs: 30_000 });
+const busAlertsRemote = createRemote<{ alerts: BusAlert[] }>({ freshMs: 60_000, retryMs: 60_000 });
+
+/** A bus agency's stops and routes (for search and Nearest, on this device). */
+export function useBusNetwork(agency: string | null, today: string | null) {
+  return busNetworkRemote.use(agency && today ? `/api/transit/bus/network?agency=${agency}&today=${today}` : null);
+}
+/** A stop's next buses (live where a bus is on its way), refreshed every 30 s while shown. */
+export function useBusStop(stop: string | null) {
+  return busStopRemote.use(stop ? `/api/transit/bus/stop?stop=${encodeURIComponent(stop)}` : null);
+}
+export function useBusDay(stop: string | null, date: string | null) {
+  return busDayRemote.use(stop && date ? `/api/transit/bus/day?stop=${encodeURIComponent(stop)}&date=${date}` : null);
+}
+export function useBusRoute(route: string | null, today: string | null) {
+  return busRouteRemote.use(route && today ? `/api/transit/bus/route?route=${encodeURIComponent(route)}&today=${today}` : null);
+}
+export function useBusAlerts(agency: string | null) {
+  return busAlertsRemote.use(agency ? `/api/transit/bus/alerts?agency=${agency}` : null);
+}
 
 /** The next trains (from /api/transit/next): departures at a station, or trips between two. */
 export interface NextTrains {
@@ -214,6 +244,19 @@ export function useTransitSettings(tab: string) {
     /** The favourites and the card's first view, for Undo. */
     snapshot: () => ({ favorites, view: own.view }),
     restore: (s: { favorites: FavoriteTrip[]; view?: TransitView }) => patch({ favorites: s.favorites, view: s.view }),
+    /** Bus tabs: saved stops, in order. */
+    stops: own.stops ?? [],
+    addStop: (id: string) => patch({ stops: addStop(own.stops ?? [], id) }),
+    renameStop: (id: string, name: string) => patch({ stops: renameStop(own.stops ?? [], id, name) }),
+    reorderStops: (order: string[]) => patch({ stops: reorderStops(own.stops ?? [], order) }),
+    /** Removing the stop the card shows first goes back to the first saved stop. */
+    removeStop: (id: string) => {
+      const stops = removeStop(own.stops ?? [], id);
+      patch({ stops: stops.length ? stops : undefined, ...(own.view === id && { view: undefined }) });
+    },
+    /** The saved stops and the card's first view, for Undo. */
+    stopsSnapshot: () => ({ stops: own.stops, view: own.view }),
+    restoreStops: (s: { stops?: SavedStop[]; view?: TransitView }) => patch({ stops: s.stops, view: s.view }),
   };
 }
 
