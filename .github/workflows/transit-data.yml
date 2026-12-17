@@ -1,7 +1,8 @@
 # Rebuilds the Transit widget's schedule data from the official GTFS feeds once a day and publishes
 # it to the `transit-data` branch as a single commit (replaced each time). Main never changes, so
-# Vercel doesn't redeploy. A feed that fails or looks broken keeps its last good copy
-# (scripts/build-transit.mjs checks each agency on its own).
+# Vercel doesn't redeploy. A feed that fails or looks broken keeps its last good copy, and each
+# agency keeps its current and upcoming schedules side by side until each one's last date
+# (scripts/build-transit.mjs checks each agency on its own: GO, UP and the TTC).
 name: Transit data
 
 on:

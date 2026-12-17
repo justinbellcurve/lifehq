@@ -138,21 +138,62 @@ export interface FeedSummary {
 
 /**
  * Whether a freshly built feed is safe to publish. Errors keep the last good copy; warnings are only
- * reported. Each agency is checked on its own, so one bad feed never blocks another.
+ * reported. Each agency is checked on its own, so one bad feed never blocks another. A feed that
+ * starts later is fine (agencies publish the next schedule early): it's kept beside the current one
+ * (see pruneSchedules). One that has already ended is not.
  */
 export function checkFeed(feed: FeedSummary, today: string, previousLines: readonly string[] = []): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
-  if (!feed.trips) errors.push("no rail trips");
+  if (!feed.trips) errors.push("no trips");
   if (!feed.stations.length) errors.push("no stations");
   const bad = feed.stations.filter((s) => !Number.isFinite(s.lat) || !Number.isFinite(s.lon) || (s.lat === 0 && s.lon === 0));
   if (bad.length) errors.push(`stations without coordinates: ${bad.map((s) => s.id).join(", ")}`);
   const c = coverage(feed.dates, today);
-  if (!c.covers) errors.push(`doesn't cover today (${today}); dates ${c.first ?? "none"} to ${c.last ?? "none"}`);
+  if (!c.last || c.last < today) errors.push(`has already ended (dates ${c.first ?? "none"} to ${c.last ?? "none"})`);
+  else if (!c.covers && c.first && c.first > today) warnings.push(`starts ${c.first} (kept beside the current schedule)`);
+  else if (!c.covers) warnings.push(`doesn't run today (${today}); dates ${c.first} to ${c.last}`);
   else if (c.daysLeft < 7) warnings.push(`only ${c.daysLeft} day${c.daysLeft === 1 ? "" : "s"} left (ends ${c.last})`);
   const missing = previousLines.filter((l) => !feed.lines.includes(l));
   if (missing.length) warnings.push(`lines missing since the last copy: ${missing.join(", ")}`);
   return { errors, warnings };
+}
+
+// ---------- schedules side by side ----------
+
+/**
+ * One published schedule file of an agency. Agencies publish the next schedule before the current one
+ * ends, so several are kept side by side and picked by date. Stop IDs can change between files, so
+ * a query never mixes two files.
+ */
+export interface ScheduleEntry {
+  file: string;
+  /** When it was built: for a date in several files, the newest wins. */
+  generated: string;
+  dates: string[];
+}
+
+/** The schedule for a service date: the newest file that has it. */
+export function pickSchedule<T extends ScheduleEntry>(entries: readonly T[], date: string): T | null {
+  let best: T | null = null;
+  for (const e of entries) if (e.dates.includes(date) && (!best || e.generated > best.generated)) best = e;
+  return best;
+}
+
+/**
+ * Drop a file only once it has nothing left to give: every date from today on is past or comes from a
+ * newer file. (A daily feed replaces yesterday's copy; next month's file sits beside this month's
+ * until this month ends.)
+ */
+export function pruneSchedules<T extends ScheduleEntry>(entries: readonly T[], today: string): T[] {
+  return entries.filter((e) => e.dates.some((d) => d >= today && pickSchedule(entries, d) === e));
+}
+
+/** All dates across the files, and the first date of a schedule that starts after today (if today has none). */
+export function scheduleCoverage(entries: readonly ScheduleEntry[], today: string) {
+  const dates = [...new Set(entries.flatMap((e) => e.dates))].sort();
+  const c = coverage(dates, today);
+  return { ...c, starts: c.covers ? null : (dates.find((d) => d > today) ?? null) };
 }
 
 // ---------- through trains ----------

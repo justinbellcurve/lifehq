@@ -7,7 +7,7 @@ export async function transitRequest(request: Request): Promise<{ error: Respons
   return { params: new URL(request.url).searchParams };
 }
 
-export const validStation = (v: string | null): v is string => !!v && /^[a-z]{1,12}:[A-Za-z0-9_-]{1,20}$/.test(v);
+export const validStation = (v: string | null): v is string => !!v && /^[a-z]{1,12}:[A-Za-z0-9_-]{1,40}$/.test(v);
 export const validDate = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 export const validKey = (v: string | null): v is string => !!v && /^[A-Za-z0-9_-]{1,24}$/.test(v);
 export const bad = (error: string) => Response.json({ error }, { status: 400 });
@@ -20,3 +20,6 @@ export function failed(what: string, e: unknown) {
 
 /** Scheduled data changes once a day: a short private cache is plenty. */
 export const CACHE = { "Cache-Control": "private, max-age=300" };
+
+/** "ttc:sheppard-yonge" → "sheppard-yonge" */
+export const ttcSlug = (v: string | null) => (v && /^ttc:[a-z0-9-]{1,40}$/.test(v) ? v.slice(4) : null);

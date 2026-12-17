@@ -20,7 +20,7 @@ import {
   type TabSettings,
   type TransitSettingsV2,
 } from "./transitTabs";
-import type { TransitNetwork, TransitNetworkStation } from "./transitTypes";
+import type { TransitNetwork, TransitNetworkStation, TtcAlerts, TtcLive, TtcStationView } from "./transitTypes";
 
 export type { FavoriteTrip };
 
@@ -35,6 +35,9 @@ const networkRemote = createRemote<TransitNetwork>({ freshMs: 6 * 3_600_000 });
 const departuresRemote = createRemote<{ departures: Departure[]; stale: string[] }>({ freshMs: 30 * 60_000 });
 const tripRemote = createRemote<TripDetail>({ freshMs: 6 * 3_600_000 });
 const ridesRemote = createRemote<{ rides: Ride[]; stale: string[] }>({ freshMs: 30 * 60_000 });
+const ttcStationRemote = createRemote<TtcStationView>({ freshMs: 30 * 60_000 });
+const ttcLiveRemote = createRemote<TtcLive>({ freshMs: 30_000, retryMs: 30_000 });
+const ttcAlertsRemote = createRemote<TtcAlerts>({ freshMs: 60_000, retryMs: 60_000 });
 
 /** Today's date in Toronto (the schedule's zone), whatever the device's zone. */
 export const transitToday = (now: Date) => wallAt(now.getTime(), TRANSIT_ZONE).date;
@@ -66,6 +69,21 @@ export function useTrip(ref: { agency: string; trip: string; service: string } |
 export function useRides(from: string | null, to: string | null, date: string | null, agencies: readonly string[]) {
   const r = ridesRemote.use(from && to && date && from !== to ? `/api/transit/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${date}` : null);
   return useForAgencies(r, "rides", agencies);
+}
+
+/** A TTC station's platforms and their service, yesterday to a week ahead (the device works out "now"). */
+export function useTtcStation(station: string | null, today: string | null) {
+  return ttcStationRemote.use(station && today ? `/api/transit/ttc/station?station=${encodeURIComponent(station)}&date=${today}` : null);
+}
+
+/** Live next trains at a TTC station (Lines 1, 2 and 4, where the feed can be trusted), every 30 s while shown. */
+export function useTtcLive(station: string | null, today: string | null) {
+  return ttcLiveRemote.use(station && today ? `/api/transit/ttc/live?station=${encodeURIComponent(station)}&today=${today}` : null);
+}
+
+/** TTC rapid transit alerts, every minute while shown. */
+export function useTtcAlerts(today: string | null) {
+  return ttcAlertsRemote.use(today ? `/api/transit/ttc/alerts?today=${today}` : null);
 }
 
 /**
@@ -222,8 +240,4 @@ export function minutesAway(ms: number, now: number) {
 /** "32 min", "1 h 37 min" */
 export const duration = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`);
 
-/** The Access and Use Agreement's required legend (Section 3) and disclaimer (Section 5), verbatim. */
-export const TRANSIT_LEGEND =
-  "Data used in this product or service is provided with the permission of Metrolinx. Metrolinx makes no representations or warranties of any kind, express or implied, with respect to the Data and assumes no responsibility for the accuracy or currency of the data used in this product or service.";
-export const TRANSIT_DISCLAIMER =
-  "The Data is provided on an “as is” and “as available” basis. You acknowledge that the Data provided may not be cleansed, completed or reconciled to ensure its accuracy and that any use, reproduction or redistribution of the Data shall be at your own risk. Metrolinx makes no representations or warranties of any kind, express or implied, with respect to the Data and hereby disclaims all warranties, express or implied, including but not limited to implied warranties of merchantability, fitness for a particular purpose, accuracy and non-infringement.";
+export { TRANSIT_DISCLAIMER, TRANSIT_LEGEND } from "./transitServices";

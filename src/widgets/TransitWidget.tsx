@@ -9,6 +9,8 @@ import { useCurrentLocation } from "@/lib/weather";
 import { AddTransitPanel } from "./transit/AddTransit";
 import { StationBoard, TripBoard } from "./transit/boards";
 import { TransitPanel, type PanelStart } from "./transit/TransitPanel";
+import { TtcCard } from "./transit/TtcCard";
+import { TtcPanel } from "./transit/TtcPanel";
 
 /**
  * Transit: one tab per service the user has added (transitServices.ts; "Add transit" when there are
@@ -17,6 +19,7 @@ import { TransitPanel, type PanelStart } from "./transit/TransitPanel";
  * scheduled departures (never live) at its home station, the nearest station (opt-in location, worked
  * out on this device only) or a favourite trip, switched with the chips (the default comes from the
  * tab's settings). Tapping a train opens its stops; Timetable and Plan a trip open the tab's service.
+ * A "frequency" service (TTC) has its own card and panel instead (line status, how often, a map).
  */
 export function TransitWidget() {
   const now = useNow();
@@ -86,7 +89,15 @@ export function TransitWidget() {
         </header>
         {tab ? (
           <div id="transit-tabpanel" role="tabpanel" aria-labelledby={`transit-tab-${tab.id}`} className="flex flex-1 flex-col">
-            <TabBody key={tab.id} tab={tab} net={net} loading={network.loading} now={now} today={today} onOpen={openPanel} />
+            {tab.service.kind === "frequency" ? (
+              now && today && !network.loading ? (
+                <TtcCard key={tab.id} tab={tab} net={net} now={now} today={today} onOpen={(el, start) => openPanel(tab.id, el, start)} nearest={Nearest} />
+              ) : (
+                <p className="text-sm text-muted">Loading…</p>
+              )
+            ) : (
+              <TabBody key={tab.id} tab={tab} net={net} loading={network.loading} now={now} today={today} onOpen={openPanel} />
+            )}
           </div>
         ) : (
           <div className="grid flex-1 content-center justify-items-start gap-3 py-6">
@@ -107,7 +118,20 @@ export function TransitWidget() {
         )}
       </div>
       <AddTransitPanel open={adding} onClose={() => setAdding(false)} returnFocusRef={addRef} />
-      {panelNet && now && today && (
+      {panelNet && now && today && panelService?.kind === "frequency" && (
+        <TtcPanel
+          key={panel.session}
+          open={panel.open}
+          onClose={() => setPanel((p) => ({ ...p, open: false }))}
+          returnFocusRef={openerRef}
+          tab={panel.service}
+          net={panelNet}
+          now={now.getTime()}
+          today={today}
+          start={panel.start}
+        />
+      )}
+      {panelNet && now && today && panelService?.kind === "trips" && (
         <TransitPanel
           key={panel.session}
           open={panel.open}

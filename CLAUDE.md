@@ -113,12 +113,16 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   and the subscribed feed `/api/sports/calendar/[league]/[provider]/[team].ics`: the only sports route without
   sign-in (calendar apps can't send the token), so it serves public schedule data only and checks the team
   against the provider's cached team list first. Google/Outlook links need https (disabled on localhost).
-- Transit (scheduled rail times, never live; title "Transit", no agency branding): data from the official GTFS feeds,
-  built by `scripts/build-transit.mjs` (rail only; each distinct trip once with its dates; through trains linked; express
-  stops marked) and published daily by `.github/workflows/transit-data.yml` to the `transit-data` branch (one commit,
-  force-pushed; main never changes; `vercel.json` on main and on that branch keeps it from deploying). Each agency is
-  checked alone (`checkFeed`): must cover today (else the last good copy is kept), warns under 7 days left or a missing
-  line. Pure logic in `src/lib/transitModel.ts` (no imports: the script, server and `npm test` share it): service dates
+- Transit (title "Transit", no agency branding): data from the official GTFS feeds, built by
+  `scripts/build-transit.mjs` (GO/UP: rail only; each distinct trip once with its dates; through trains linked; express
+  stops marked. TTC: see below) and published daily by `.github/workflows/transit-data.yml` to the `transit-data` branch
+  (one commit, force-pushed; main never changes; `vercel.json` on main and on that branch keeps it from deploying). Each
+  agency is checked alone (`checkFeed`): one that has already ended is rejected (the last good copy is kept), one that
+  starts later is accepted; warns under 7 days left or a missing line. Schedules side by side: agencies publish the next
+  file early, so `<agency>.json` lists files (`<agency>-<first date>-<hash>.json`, each with its dates); `pickSchedule`
+  answers each service date from the newest file that has it (stop IDs are never mixed between files) and
+  `pruneSchedules` drops a file only when every date it has left comes from a newer one (`scheduleFiles.ts` loads them;
+  an old single-file copy still reads). Pure logic in `src/lib/transitModel.ts` (no imports: the script, server and `npm test` share it): service dates
   in America/Toronto whatever the device zone, times past 24:00, `linkThroughTrips` (no feed trip runs past Union: a
   through train is two trips with the same service + block, second leaving Union within 15 min, only when the line
   changes), `skippedStops` (express = skips a stop another trip makes between the same two consecutive stops),
@@ -148,8 +152,31 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   out-of-date data says so. Panel (`src/widgets/transit/`, held by the card so it stays open while tabs change; opened
   for the service of the tab it came from): timetable, trip
   planner, our own line diagram, train stops, settings (Transit tabs, then each tab's own).
-  The Access and Use Agreement's legend and disclaimer (`TRANSIT_LEGEND`/`TRANSIT_DISCLAIMER`, verbatim) show in the
-  panel and settings; no GO/UP/Metrolinx logos or map artwork. Never put personal stations in code, tests or docs.
+  Each service has a `kind` and its own `notice`, shown only with that service: Trains ("trips") has the Access and Use
+  Agreement's legend and disclaimer (`TRANSIT_LEGEND`/`TRANSIT_DISCLAIMER`, verbatim); no GO/UP/Metrolinx logos or map
+  artwork. Never put personal stations in code, tests or docs.
+  TTC tab (`kind: "frequency"`, subway + LRT; buses/streetcars later): the build streams stop_times (`unzip -p` +
+  readline), keeps every "Line N" route by name (Line 5/6 are route_type 0), groups platforms into stations by name
+  (`ttcStationName`; no parent_station in the feed; a same-named stop > 800 m away stays apart; an interchange the feed
+  names per line, e.g. Bloor + Yonge, within 150 m becomes "Bloor-Yonge") and stores per platform × service pattern (the
+  set of service_ids on a date, so New Year's Eve is its own) the actual first/last train and per time-of-day band the
+  middle 80% of gaps (`middleGaps`; one number when the range is ≤ 1 min). Logic in `src/lib/ttcModel.ts` (no imports,
+  tested): `directionNow` (open → how often + that service day's last train after 9 p.m.; after midnight yesterday's
+  service counts; closed → next first train), `liveAt`, `lineAlerts`, `badgeText` (black/white by contrast: the feed's
+  white fails on Line 5/6). Station IDs are name slugs ("ttc:sheppard-yonge", stable across files); the server matches
+  platforms across files by station + line + direction. Realtime from gtfsrt.ttc.ca (`TTC_RT_URL` overrides, for tests),
+  decoded by our own `src/lib/gtfsRealtime.ts`: alerts (subway + streetcar feeds, rapid lines only, 60 s cache; any
+  failure → 502 and the card says "Alerts are unavailable", never "No alerts"), live arrivals for Lines 1, 2, 4 only
+  (polled Dec 2026: steady countdowns, but ~1 reply in 4 empty and Line 4 thin; so an empty reply never replaces the
+  last good one, a feed > 2 min old is ignored, passed / > 60 min times dropped, and a platform needs ≥ 2 trains, else
+  the schedule). Routes `/api/transit/ttc/{station,live,alerts}`. Card (`TtcCard`): a status row per line, Home /
+  Nearest, each direction "Live 2, 7, 15 min" or "Every 4–5 min", "Closed · First train …"; before the first schedule
+  starts it says when ("Schedule starts Sun, Dec 20"), never "Closed". No trip planner on this tab. Panel (`TtcPanel`):
+  `TtcMap` (our own, from coordinates: drag, pinch, wheel, ± and Show all; a tap picks the nearest station within 22
+  px; stations are focusable buttons; labels placed greedily without overlap; current closures dashed, stations with
+  an alert ringed), a station sub-view (its trains, Make home), Now / Planned alerts. `SubwayScene`: a generic platform
+  and train, no TTC logo, map artwork or livery. Notice: "Contains information licensed under the Open Government
+  Licence – Toronto."
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn

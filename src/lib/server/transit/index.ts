@@ -1,7 +1,8 @@
 import "server-only";
-import { coverage, lineTree, type Departure, type Ride, type TripDetail } from "@/lib/transitModel";
+import { lineTree, type Departure, type Ride, type TripDetail } from "@/lib/transitModel";
 import type { TransitNetwork, TransitNetworkLine, TransitNetworkStation } from "@/lib/transitTypes";
 import { gtfsSchedule } from "./gtfsSchedule";
+import { ttcCoverage, ttcCurrent } from "./ttc";
 import type { TransitProvider } from "./types";
 
 /** GO and UP share stop IDs for the stations they share (Union, Bloor, Mount Dennis, Weston). */
@@ -25,10 +26,11 @@ export async function network(today: string): Promise<TransitNetwork> {
   const agencies: TransitNetwork["agencies"] = {};
   const hubs: Record<string, string | null> = {};
   for (const p of providers) {
-    const ix = await p.load();
+    const ix = await p.current(today);
     if (!ix) continue;
     const { data } = ix;
-    agencies[p.id] = { generated: data.generated, ...coverage(data.dates, today) };
+    const { generated, ...cover } = await p.coverage(today);
+    agencies[p.id] = { generated: generated ?? data.generated, ...cover };
     hubs[p.id] = data.hub === null ? null : p.stationGroup(data.hub);
     const linesAt = new Map<string, Set<string>>();
     for (const t of data.trips) for (const s of data.patterns[t.p]) (linesAt.get(s) ?? linesAt.set(s, new Set()).get(s)!).add(ns(p.id, t.l));
@@ -51,14 +53,36 @@ export async function network(today: string): Promise<TransitNetwork> {
       });
     }
   }
+  // The TTC (frequencies, no trips): its stations and lines, each line a chain in its own order.
+  const ttc = await ttcCurrent(today);
+  if (ttc) {
+    const { generated, ...cover } = await ttcCoverage(today);
+    agencies.ttc = { generated: generated ?? ttc.generated, ...cover };
+    hubs.ttc = null;
+    for (const s of ttc.stations) {
+      const id = ns("ttc", s.id);
+      stations.set(id, { id, name: s.name, lat: s.lat, lon: s.lon, stops: [id], lines: [...new Set(s.platforms.map((p) => ns("ttc", p.line)))] });
+    }
+    for (const l of ttc.lines) {
+      const ids = l.stations.map((s) => ns("ttc", s));
+      lines.push({
+        id: ns("ttc", l.id),
+        agency: "ttc",
+        name: l.name,
+        color: l.color,
+        text: l.text,
+        tree: ids.length ? { root: ids[0], children: Object.fromEntries(ids.slice(0, -1).map((s, i) => [s, [ids[i + 1]]])) } : null,
+      });
+    }
+  }
   return { hub: Object.values(hubs).find((h) => h !== null) ?? null, hubs, agencies, lines, stations: [...stations.values()].sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 /** The agency stops behind a station ID ("metrolinx:UN" → go UN, up UN). */
-async function stopsOf(station: string): Promise<{ provider: TransitProvider; stop: string }[]> {
+async function stopsOf(station: string, today: string): Promise<{ provider: TransitProvider; stop: string }[]> {
   const out: { provider: TransitProvider; stop: string }[] = [];
   for (const p of providers) {
-    const ix = await p.load();
+    const ix = await p.current(today);
     if (!ix) continue;
     for (const s of ix.data.stations) if (p.stationGroup(s.id) === station) out.push({ provider: p, stop: s.id });
   }
@@ -68,17 +92,14 @@ async function stopsOf(station: string): Promise<{ provider: TransitProvider; st
 /** Agencies at these stops whose schedule doesn't cover the date (out of date: say so, don't guess). */
 async function staleFor(stops: { provider: TransitProvider }[], date: string) {
   const out: string[] = [];
-  for (const { provider } of stops) {
-    const ix = await provider.load();
-    if (!ix || !ix.dateIndex.has(date)) out.push(provider.id);
-  }
+  for (const { provider } of stops) if (!(await provider.covers(date))) out.push(provider.id);
   return [...new Set(out)];
 }
 
 const withIds = <T extends { line: string; agency: string }>(x: T) => ({ ...x, line: ns(x.agency, x.line) });
 
 export async function departures(station: string, date: string): Promise<{ departures: Departure[]; stale: string[] } | null> {
-  const stops = await stopsOf(station);
+  const stops = await stopsOf(station, date);
   if (!stops.length) return null;
   const all = (await Promise.all(stops.map(({ provider, stop }) => provider.departures(stop, date)))).flat();
   return {
@@ -101,7 +122,7 @@ export async function trip(agency: string, key: string, service: string): Promis
 }
 
 export async function rides(from: string, to: string, date: string): Promise<{ rides: Ride[]; stale: string[] } | null> {
-  const [a, b] = await Promise.all([stopsOf(from), stopsOf(to)]);
+  const [a, b] = await Promise.all([stopsOf(from, date), stopsOf(to, date)]);
   if (!a.length || !b.length) return null;
   const all: Ride[] = [];
   for (const { provider, stop } of a) {

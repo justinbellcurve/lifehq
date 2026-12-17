@@ -3,7 +3,7 @@
 import { useState, type RefObject } from "react";
 import { StarIcon, SwapIcon } from "@/components/icons";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
-import { clock, duration, useDepartures, useRides, useTransitSettings } from "@/lib/transit";
+import { clock, duration, serviceById, useDepartures, useRides, useTransitSettings } from "@/lib/transit";
 import type { Departure, Ride } from "@/lib/transitModel";
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { LineDiagram } from "./LineDiagram";
@@ -11,7 +11,8 @@ import { DataNotice, ExpressBadge, groupDepartures, LineDot, ScheduledLabel, Sta
 import { TransitSettings } from "./TransitSettings";
 import { TripStops, type TripRef } from "./TripStops";
 
-export type PanelMode = "timetable" | "planner" | "lines";
+/** Trains: timetable, trip planner, lines. TTC: map, alerts. */
+export type PanelMode = "timetable" | "planner" | "lines" | "map" | "alerts";
 export interface PanelStart {
   mode: PanelMode;
   station?: string | null;
@@ -53,7 +54,7 @@ export function TransitPanel({
   start: PanelStart;
 }) {
   const settings = useTransitSettings(tab);
-  const [mode, setMode] = useState<PanelMode>(start.mode);
+  const [mode, setMode] = useState<PanelMode>(MODES.some((m) => m.id === start.mode) ? start.mode : "timetable");
   const [station, setStation] = useState<string | null>(start.station ?? settings.home);
   const [date, setDate] = useState(today);
   const [filter, setFilter] = useState("all");
@@ -181,7 +182,7 @@ export function TransitPanel({
           <button type="button" className="btn justify-self-start font-medium" onClick={() => setShowSettings(true)}>
             Transit settings
           </button>
-          <DataNotice />
+          <DataNotice service={serviceById(tab)!} />
         </div>
       </div>
     </SlidePanel>

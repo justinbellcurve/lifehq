@@ -1,81 +1,50 @@
 import "server-only";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { departuresFor, indexData, onWallDate, ridesFor, tripDetail, type TransitData, type TransitIndex } from "@/lib/transitModel";
+import { scheduleSet } from "./scheduleFiles";
 import type { TransitProvider } from "./types";
 
-/** How long a loaded schedule is used before checking for the next daily build. */
-const FRESH_MS = 60 * 60_000;
-
 /**
- * Where the published schedule files are: TRANSIT_DATA_URL if set, else this repo's `transit-data`
- * branch on GitHub (from Vercel's system variables), else a local build in `.transit-data/`
- * (`node scripts/build-transit.mjs --out .transit-data`).
- */
-function source(file: string): { url: string } | { path: string } {
-  const base =
-    process.env.TRANSIT_DATA_URL ??
-    (process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG
-      ? `https://raw.githubusercontent.com/${process.env.VERCEL_GIT_REPO_OWNER}/${process.env.VERCEL_GIT_REPO_SLUG}/transit-data`
-      : null);
-  return base ? { url: `${base.replace(/\/$/, "")}/${file}` } : { path: join(process.cwd(), ".transit-data", file) };
-}
-
-async function fetchData(file: string): Promise<TransitData> {
-  const src = source(file);
-  const text =
-    "url" in src
-      ? await fetch(src.url, { cache: "no-store" }).then((r) => {
-          if (!r.ok) throw new Error(`schedule ${file} responded ${r.status}`);
-          return r.text();
-        })
-      : await readFile(src.path, "utf8");
-  const data = JSON.parse(text) as TransitData;
-  if (data.v !== 1 || !Array.isArray(data.trips)) throw new Error(`schedule ${file} has an unknown format`);
-  return data;
-}
-
-/**
- * A provider for an agency whose schedule comes from a GTFS feed via the daily build (one JSON file).
- * Kept in memory and refreshed hourly; the last good copy is kept if a refresh fails.
+ * A provider for an agency whose trips come from a GTFS feed via the daily build. Its schedule files
+ * sit side by side (scheduleFiles.ts); each service date is answered from its own file, so stop IDs
+ * from two files are never mixed.
  */
 export function gtfsSchedule(id: string, group: (stationId: string) => string): TransitProvider {
-  let cached: { index: TransitIndex; at: number } | null = null;
-  let pending: Promise<TransitIndex | null> | null = null;
-
-  async function load(): Promise<TransitIndex | null> {
-    if (cached && Date.now() - cached.at < FRESH_MS) return cached.index;
-    pending ??= fetchData(`${id}.json`)
-      .then((data) => {
-        cached = { index: indexData(data), at: Date.now() };
-        return cached.index;
-      })
-      .catch((e) => {
-        console.error(`Transit ${id} schedule failed:`, e instanceof Error ? e.message : "unknown error");
-        if (cached) cached.at = Date.now() - FRESH_MS + 5 * 60_000; // retry in 5 minutes
-        return cached?.index ?? null;
-      })
-      .finally(() => {
-        pending = null;
-      });
-    return pending;
+  const indexes = new WeakMap<TransitData, TransitIndex>();
+  const set = scheduleSet<TransitData>(id, (json, file) => {
+    const data = json as TransitData;
+    if (data.v !== 1 || !Array.isArray(data.trips)) throw new Error(`schedule ${file} has an unknown format`);
+    return data;
+  });
+  const index = (data: TransitData | null) => {
+    if (!data) return null;
+    let ix = indexes.get(data);
+    if (!ix) indexes.set(data, (ix = indexData(data)));
+    return ix;
+  };
+  const forDate = async (date: string) => index(await set.forDate(date));
+  /** Runs a query on yesterday's and today's service (after-midnight trains), each from its own file. */
+  async function onDate<T>(date: string, run: (ix: TransitIndex, service: string) => T[], at: (item: T) => number) {
+    const yesterday = new Date(`${date}T12:00:00Z`);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const y = yesterday.toISOString().slice(0, 10);
+    const ix = new Map([
+      [y, await forDate(y)],
+      [date, await forDate(date)],
+    ]);
+    return onWallDate(date, (s) => (ix.get(s) ? run(ix.get(s)!, s) : []), at);
   }
 
   return {
     id,
     stationGroup: group,
-    load,
-    async departures(station, date) {
-      const ix = await load();
-      return ix ? onWallDate(date, (s) => departuresFor(ix, station, s), (d) => d.dep) : [];
-    },
+    current: async (today) => index(await set.current(today)),
+    covers: async (date) => (await set.entries()).some((e) => e.dates.includes(date)),
+    coverage: (today) => set.coverage(today),
+    departures: (station, date) => onDate(date, (ix, s) => departuresFor(ix, station, s), (d) => d.dep),
     async trip(key, service) {
-      const ix = await load();
+      const ix = await forDate(service);
       return ix ? tripDetail(ix, key, service) : null;
     },
-    async rides(from, to, date) {
-      const ix = await load();
-      return ix ? onWallDate(date, (s) => ridesFor(ix, from, to, s), (r) => r.dep) : [];
-    },
+    rides: (from, to, date) => onDate(date, (ix, s) => ridesFor(ix, from, to, s), (r) => r.dep),
   };
 }

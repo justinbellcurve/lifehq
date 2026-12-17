@@ -39,7 +39,6 @@ export function TransitSettings() {
       {t.tabs.map((tab) => (
         <TabSection key={tab.id} tab={tab} net={serviceNetwork(net, tab.service)} titled={t.tabs.length > 1} />
       ))}
-      <DataNotice />
     </div>
   );
 }
@@ -229,12 +228,13 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const viewId = useId();
+  const trips = tab.service.kind === "trips"; // favourite trips need a trip planner
   const stations = net.stations;
   const name = (id: string) => stations.find((x) => x.id === id)?.name ?? "…";
   const views = [
     { id: "home", label: "Home station" },
     { id: "nearest", label: "Nearest station (uses your location on this device only)" },
-    ...s.favorites.map((f) => ({ id: favId(f), label: `${name(f.from)} → ${name(f.to)}` })),
+    ...(trips ? s.favorites.map((f) => ({ id: favId(f), label: `${name(f.from)} → ${name(f.to)}` })) : []),
   ];
   const H = titled ? "h5" : "h4";
   const body = (
@@ -254,53 +254,56 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
         ))}
       </fieldset>
 
-      <section className="grid gap-3">
-        <H className="font-display text-lg font-bold">Favourite trips</H>
-        {s.favorites.length ? (
-          <ul className="grid gap-1" aria-label={`Favourite trips${titled ? ` (${tab.label})` : ""}`}>
-            {s.favorites.map((f) => (
-              <li key={favId(f)} className="flex min-h-11 items-center gap-2 rounded-xl bg-sunk py-1 pr-1 pl-3">
-                <span className="min-w-0 flex-1 font-medium">
-                  {name(f.from)} → {name(f.to)}
-                </span>
-                <button type="button" className="icon-btn" aria-label={`Remove ${name(f.from)} to ${name(f.to)}`} onClick={() => s.removeFavorite(f)}>
-                  <CloseIcon width={18} height={18} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted">Save the trips you take most. The card shows their next departures, with a swap for the way back.</p>
-        )}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
-          <StationSelect label="From" stations={stations} value={from} onChange={setFrom} />
+      {trips && (
+        <section className="grid gap-3">
+          <H className="font-display text-lg font-bold">Favourite trips</H>
+          {s.favorites.length ? (
+            <ul className="grid gap-1" aria-label={`Favourite trips${titled ? ` (${tab.label})` : ""}`}>
+              {s.favorites.map((f) => (
+                <li key={favId(f)} className="flex min-h-11 items-center gap-2 rounded-xl bg-sunk py-1 pr-1 pl-3">
+                  <span className="min-w-0 flex-1 font-medium">
+                    {name(f.from)} → {name(f.to)}
+                  </span>
+                  <button type="button" className="icon-btn" aria-label={`Remove ${name(f.from)} to ${name(f.to)}`} onClick={() => s.removeFavorite(f)}>
+                    <CloseIcon width={18} height={18} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">Save the trips you take most. The card shows their next departures, with a swap for the way back.</p>
+          )}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+            <StationSelect label="From" stations={stations} value={from} onChange={setFrom} />
+            <button
+              type="button"
+              className="icon-btn mb-0.5"
+              aria-label="Swap From and To"
+              onClick={() => {
+                setFrom(to);
+                setTo(from);
+              }}
+            >
+              <SwapIcon className="rotate-90" />
+            </button>
+            <StationSelect label="To" stations={stations} value={to} onChange={setTo} />
+          </div>
           <button
             type="button"
-            className="icon-btn mb-0.5"
-            aria-label="Swap From and To"
+            className="btn justify-self-start font-medium"
+            disabled={!from || !to || from === to || s.isFavorite({ from, to })}
             onClick={() => {
-              setFrom(to);
-              setTo(from);
+              if (!from || !to) return;
+              s.addFavorite({ from, to });
+              setFrom(null);
+              setTo(null);
             }}
           >
-            <SwapIcon className="rotate-90" />
+            {from && to && s.isFavorite({ from, to }) ? "Already saved" : "Save trip"}
           </button>
-          <StationSelect label="To" stations={stations} value={to} onChange={setTo} />
-        </div>
-        <button
-          type="button"
-          className="btn justify-self-start font-medium"
-          disabled={!from || !to || from === to || s.isFavorite({ from, to })}
-          onClick={() => {
-            if (!from || !to) return;
-            s.addFavorite({ from, to });
-            setFrom(null);
-            setTo(null);
-          }}
-        >
-          {from && to && s.isFavorite({ from, to }) ? "Already saved" : "Save trip"}
-        </button>
-      </section>
+        </section>
+      )}
+      <DataNotice service={tab.service} />
     </>
   );
   if (!titled) return <div className="grid gap-6">{body}</div>;

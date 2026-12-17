@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { TRANSIT_DISCLAIMER, TRANSIT_LEGEND } from "@/lib/transit";
+import type { TransitService } from "@/lib/transitServices";
 import type { Departure } from "@/lib/transitModel";
 import type { TransitNetwork, TransitNetworkLine, TransitNetworkStation } from "@/lib/transitTypes";
 
@@ -53,12 +53,13 @@ export function StationSelect({
 }
 
 /** The Access and Use Agreement's legend and disclaimer (shown in the panel and in settings). */
-export function DataNotice() {
+/** A service's notice: what its data is, and the attribution its licence requires (this service only). */
+export function DataNotice({ service }: { service: TransitService }) {
   return (
     <div className="grid gap-2 text-xs text-muted">
-      <p>Times are scheduled, from the published timetable. They don&apos;t show delays or cancellations.</p>
-      <p>{TRANSIT_LEGEND}</p>
-      <p>{TRANSIT_DISCLAIMER}</p>
+      {service.notice.map((p) => (
+        <p key={p}>{p}</p>
+      ))}
     </div>
   );
 }

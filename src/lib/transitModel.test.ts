@@ -13,6 +13,9 @@ import {
   lineTree,
   linkThroughTrips,
   onWallDate,
+  pickSchedule,
+  pruneSchedules,
+  scheduleCoverage,
   ridesFor,
   skippedStops,
   tripDetail,
@@ -85,9 +88,15 @@ describe("feed checks (3)", () => {
     assert.match(r.warnings[0], /3 days left/);
   });
 
-  it("rejects a feed that no longer covers today", () => {
+  it("rejects a feed that has already ended", () => {
     const r = checkFeed(feed({ dates: days("2026-12-01", 30) }), today);
-    assert.match(r.errors[0], /doesn't cover today/);
+    assert.match(r.errors[0], /already ended/);
+  });
+
+  it("accepts a feed published early, with a warning (kept beside the current one)", () => {
+    const r = checkFeed(feed({ dates: days("2027-01-20", 14) }), today);
+    assert.deepEqual(r.errors, []);
+    assert.match(r.warnings[0], /starts 2027-01-20/);
   });
 
   it("warns, but doesn't fail, when a line goes missing", () => {
@@ -275,5 +284,44 @@ describe("a network without a hub", () => {
   });
   it("finds rides both ways", () => {
     assert.deepEqual(ridesFor(ix, "C", "A", "2026-03-02").map((r) => r.trip), ["t2"]);
+  });
+});
+
+describe("schedules side by side", () => {
+  const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i));
+  // This month's file, then next month's (published early), then a re-issue of next month's.
+  const current = { file: "x-1", generated: "2026-12-01T00:00:00Z", dates: days("2026-12-06", 14) }; // Dec 6–19
+  const upcoming = { file: "x-2", generated: "2026-12-11T00:00:00Z", dates: days("2026-12-20", 14) }; // Dec 20–Jan 2
+
+  it("picks by date, never mixing files", () => {
+    assert.equal(pickSchedule([current, upcoming], "2026-12-16")?.file, "x-1");
+    assert.equal(pickSchedule([current, upcoming], "2026-12-20")?.file, "x-2");
+    assert.equal(pickSchedule([current, upcoming], "2027-01-03"), null);
+  });
+
+  it("keeps the current file while it still has dates; drops it after its last date", () => {
+    assert.deepEqual(pruneSchedules([current, upcoming], "2026-12-16").map((e) => e.file), ["x-1", "x-2"]);
+    assert.deepEqual(pruneSchedules([current, upcoming], "2026-12-19").map((e) => e.file), ["x-1", "x-2"]);
+    assert.deepEqual(pruneSchedules([current, upcoming], "2026-12-20").map((e) => e.file), ["x-2"]);
+  });
+
+  it("a daily feed replaces yesterday's copy (the newer file covers every remaining date)", () => {
+    const yesterday = { file: "go-1", generated: "2026-12-15T09:00:00Z", dates: days("2026-12-03", 30) };
+    const today = { file: "go-2", generated: "2026-12-16T09:00:00Z", dates: days("2026-12-03", 31) };
+    assert.deepEqual(pruneSchedules([yesterday, today], "2026-12-16").map((e) => e.file), ["go-2"]);
+    assert.equal(pickSchedule([yesterday, today], "2026-12-20")?.file, "go-2");
+  });
+
+  it("a newer file that covers fewer dates leaves the older one for the rest", () => {
+    const older = { file: "a", generated: "2026-12-01T00:00:00Z", dates: days("2026-12-10", 20) };
+    const newer = { file: "b", generated: "2026-12-12T00:00:00Z", dates: days("2026-12-10", 10) };
+    assert.deepEqual(pruneSchedules([older, newer], "2026-12-16").map((e) => e.file), ["a", "b"]);
+    assert.equal(pickSchedule([older, newer], "2026-12-18")?.file, "b");
+    assert.equal(pickSchedule([older, newer], "2026-12-25")?.file, "a");
+  });
+
+  it("says when the next schedule starts if today has none", () => {
+    assert.equal(scheduleCoverage([upcoming], "2026-12-16").starts, "2026-12-20");
+    assert.equal(scheduleCoverage([current, upcoming], "2026-12-16").starts, null);
   });
 });
