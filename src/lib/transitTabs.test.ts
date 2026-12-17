@@ -1,40 +1,58 @@
 // Transit tabs, on made-up services and stations. Run: npm test
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addableTabs, addTab, currentTab, migrateTransit, moveTab, removeTab, renameTab, updateTab, visibleTabs } from "./transitTabs.ts";
+import { addableTabs, addTab, currentTab, migrateTransit, moveTab, removeTab, renameTab, reorderTabs, updateTab, visibleTabs } from "./transitTabs.ts";
 
 const SERVICES = ["trains", "buses"]; // "buses" is a fake second service
+const mig = (raw: unknown) => migrateTransit(raw);
 const ids = (s: ReturnType<typeof migrateTransit>) => visibleTabs(s, SERVICES).map((t) => t.id);
 
 describe("migration", () => {
-  it("moves the old single set into the trains tab without losing anything", () => {
+  it("keeps the old single set as the Trains tab, without losing anything", () => {
     const v1 = { home: "x:A", view: "x:A>x:B", favorites: [{ from: "x:A", to: "x:B" }, { from: "x:B", to: "x:C" }] };
-    const s = migrateTransit(v1, SERVICES);
+    const s = mig(v1);
     assert.deepEqual(s.byTab.trains, v1);
-    assert.deepEqual(ids(s), ["trains", "buses"]);
+    assert.deepEqual(ids(s), ["trains"], "the Trains tab is there, and nothing else is added");
   });
-  it("starts empty with nothing saved", () => {
-    const s = migrateTransit(null, ["trains"]);
-    assert.deepEqual(s, { v: 2, tabs: [{ id: "trains" }], byTab: {} });
+  it("keeps the Trains tab even for empty v1 settings", () => {
+    assert.deepEqual(ids(mig({})), ["trains"]);
   });
-  it("drops broken favourites, keeps v2 as saved and appends new services", () => {
-    const s = migrateTransit(
-      { v: 2, tabs: [{ id: "trains", label: " Commute " }, { id: "gone", hidden: true }], byTab: { trains: { favorites: [{ from: "a", to: "a" }, { from: "a", to: "b" }, 3] } } },
-      SERVICES,
-    );
-    assert.deepEqual(s.tabs, [{ id: "trains", label: "Commute" }, { id: "gone", hidden: true }, { id: "buses" }]);
+  it("starts with no tabs when nothing is saved", () => {
+    assert.deepEqual(mig(null), { v: 2, tabs: [], byTab: {} });
+    assert.deepEqual(mig(undefined).tabs, []);
+  });
+  it("keeps v2 exactly as saved; never adds new services on its own", () => {
+    const s = mig({ v: 2, tabs: [{ id: "trains", label: " Commute " }, { id: "gone", hidden: true }], byTab: { trains: { favorites: [{ from: "a", to: "a" }, { from: "a", to: "b" }, 3] } } });
+    assert.deepEqual(s.tabs, [{ id: "trains", label: "Commute" }, { id: "gone", hidden: true }]);
     assert.deepEqual(s.byTab.trains.favorites, [{ from: "a", to: "b" }]);
-    assert.deepEqual(ids(s), ["trains", "buses"], "an unknown service is kept but not shown");
+    assert.deepEqual(ids(s), ["trains"], "buses isn't added; an unknown service is kept but not shown");
+    assert.deepEqual(addableTabs(s, SERVICES), ["buses"]);
   });
 });
 
 describe("tab changes", () => {
-  const base = migrateTransit({ home: "x:A" }, SERVICES);
+  const base = addTab(mig({ home: "x:A" }), "buses");
 
-  it("can't remove the last tab", () => {
-    const one = removeTab(base, "buses", SERVICES);
-    assert.deepEqual(ids(one), ["trains"]);
-    assert.equal(removeTab(one, "trains", SERVICES), one);
+  it("adds services in the order added; the first is the default on a new device", () => {
+    const s = addTab(addTab(mig(null), "buses"), "trains");
+    assert.deepEqual(ids(s), ["buses", "trains"]);
+    assert.equal(currentTab(s, SERVICES, null), "buses");
+  });
+
+  it("can remove the last tab (back to empty), and add it back", () => {
+    const none = removeTab(removeTab(base, "buses", SERVICES), "trains", SERVICES);
+    assert.deepEqual(ids(none), []);
+    assert.equal(currentTab(none, SERVICES, "trains"), null);
+    const back = addTab(none, "trains");
+    assert.deepEqual(ids(back), ["trains"]);
+    assert.equal(back.byTab.trains.home, "x:A");
+  });
+
+  it("reorders by a drop; hidden tabs keep their slots", () => {
+    const three = { ...base, tabs: [...base.tabs, { id: "gone", hidden: true as const }] };
+    const s = reorderTabs(three, ["buses", "trains"], SERVICES);
+    assert.deepEqual(s.tabs.map((t) => t.id), ["buses", "trains", "gone"]);
+    assert.equal(reorderTabs(three, ["buses"], SERVICES), three, "an incomplete order is ignored");
   });
 
   it("removing keeps the tab's settings and name; adding it back restores them", () => {
@@ -45,7 +63,7 @@ describe("tab changes", () => {
     assert.deepEqual(addableTabs(s, SERVICES), ["trains"]);
     assert.equal(s.byTab.trains.home, "x:A", "settings stay while removed");
     // Long after Undo is gone: the saved copy round-trips through migration, then the service comes back.
-    s = addTab(migrateTransit(JSON.parse(JSON.stringify(s)), SERVICES), "trains");
+    s = addTab(mig(JSON.parse(JSON.stringify(s))), "trains");
     assert.deepEqual(ids(s), ["buses", "trains"], "added back at the end");
     assert.equal(s.tabs.find((t) => t.id === "trains")?.label, "Commute");
     assert.deepEqual(s.byTab.trains, { home: "x:A", favorites: [{ from: "x:A", to: "x:B" }], view: "nearest" });

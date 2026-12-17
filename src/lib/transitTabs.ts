@@ -1,8 +1,9 @@
 /*
  * The Transit widget's tabs, as saved in the synced `transit` key. Pure (no imports), shared by the
  * client and `npm test`. One tab per service, so the service ID is the tab ID. Each tab keeps its own
- * home station, default view and favourite trips. Removing a tab only hides it (like widgets): its
- * settings and label stay, so adding the service back later restores them.
+ * home station, default view and favourite trips. A new widget has no tabs: services appear only when
+ * the user adds them, in the order added. Removing a tab (even the last) only hides it, like widgets:
+ * its settings and label stay, so adding the service back later restores them.
  */
 
 export interface FavoriteTrip {
@@ -53,11 +54,12 @@ function cleanTab(raw: unknown): TabSettings {
 }
 
 /**
- * Whatever is saved (v2, the old single set, or nothing) as v2, with every known service that has
- * never been a tab appended (new services show up like new widgets). Unknown tabs are kept, not
- * shown, so a service that comes back finds its settings.
+ * Whatever is saved (v2, the old single set, or nothing) as v2. Nothing saved: no tabs. Old v1
+ * settings (one set, before tabs) were the trains': they become the Trains tab. New services are
+ * never added on their own. Unknown tabs are kept, not shown, so a service that comes back finds
+ * its settings.
  */
-export function migrateTransit(raw: unknown, services: readonly string[]): TransitSettingsV2 {
+export function migrateTransit(raw: unknown): TransitSettingsV2 {
   let s: TransitSettingsV2;
   if (isObject(raw) && raw.v === 2 && Array.isArray(raw.tabs)) {
     const seen = new Set<string>();
@@ -74,12 +76,13 @@ export function migrateTransit(raw: unknown, services: readonly string[]): Trans
     const byTab: Record<string, TabSettings> = {};
     if (isObject(raw.byTab)) for (const [id, v] of Object.entries(raw.byTab)) byTab[id] = cleanTab(v);
     s = { v: 2, tabs, byTab };
-  } else {
-    // v1: { home, view, favorites } for the trains, or nothing saved yet.
+  } else if (isObject(raw)) {
+    // v1: { home, view, favorites }, the trains' settings before tabs existed: keep them as the Trains tab.
     const legacy = cleanTab(raw);
-    s = { v: 2, tabs: [], byTab: Object.keys(legacy).length ? { [LEGACY_SERVICE]: legacy } : {} };
+    s = { v: 2, tabs: [{ id: LEGACY_SERVICE }], byTab: Object.keys(legacy).length ? { [LEGACY_SERVICE]: legacy } : {} };
+  } else {
+    s = { v: 2, tabs: [], byTab: {} };
   }
-  for (const id of services) if (!s.tabs.some((t) => t.id === id)) s.tabs.push({ id });
   return s;
 }
 
@@ -95,10 +98,9 @@ export function currentTab(s: TransitSettingsV2, services: readonly string[], la
   return shown.find((t) => t.id === lastUsed)?.id ?? shown[0]?.id ?? null;
 }
 
-/** Hide a tab, keeping its settings and label. The last shown tab can't be removed (returns s). */
+/** Hide a tab, keeping its settings and label (removing the last brings back the empty state). */
 export function removeTab(s: TransitSettingsV2, id: string, services: readonly string[]): TransitSettingsV2 {
-  const shown = visibleTabs(s, services);
-  if (!shown.some((t) => t.id === id) || shown.length <= 1) return s;
+  if (!visibleTabs(s, services).some((t) => t.id === id)) return s;
   return { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, hidden: true as const } : t)) };
 }
 
@@ -120,6 +122,15 @@ export function moveTab(s: TransitSettingsV2, id: string, by: -1 | 1, services: 
   const tabs = [...s.tabs];
   [tabs[a], tabs[b]] = [tabs[b], tabs[a]];
   return { ...s, tabs };
+}
+
+/** The shown tabs in a new order (a drop); hidden ones keep their slots. */
+export function reorderTabs(s: TransitSettingsV2, order: readonly string[], services: readonly string[]): TransitSettingsV2 {
+  const shown = visibleTabs(s, services).map((t) => t.id);
+  if (order.length !== shown.length || !shown.every((id) => order.includes(id))) return s;
+  const queue = [...order];
+  const byId = new Map(s.tabs.map((t) => [t.id, t]));
+  return { ...s, tabs: s.tabs.map((t) => (shown.includes(t.id) ? byId.get(queue.shift()!)! : t)) };
 }
 
 /** Rename a tab; an empty name goes back to the service's own label. */

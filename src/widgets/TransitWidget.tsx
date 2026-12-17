@@ -1,17 +1,19 @@
 "use client";
 
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { LocateIcon } from "@/components/icons";
-import { favId, nearestStation, serviceNetwork, transitToday, useCurrentTab, useNetwork, useTransitSettings, useTransitTabs, type ShownTab } from "@/lib/transit";
+import { LocateIcon, PlusIcon } from "@/components/icons";
+import { favId, nearestStation, serviceById, serviceNetwork, transitToday, useCurrentTab, useNetwork, useTransitSettings, useTransitTabs, type ShownTab } from "@/lib/transit";
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { useNow } from "@/lib/useNow";
 import { useCurrentLocation } from "@/lib/weather";
+import { AddTransitPanel } from "./transit/AddTransit";
 import { StationBoard, TripBoard } from "./transit/boards";
 import { TransitPanel, type PanelStart } from "./transit/TransitPanel";
 
 /**
- * Transit: one tab per service (transitServices.ts; the row hides with one tab, never cycles, and the
- * last one used is remembered on this device), each over its own illustration. In a tab: the next
+ * Transit: one tab per service the user has added (transitServices.ts; "Add transit" when there are
+ * none). The header's tab bar shows whenever there's a tab, never cycles, and the last one used is
+ * remembered on this device; each tab sits over its service's illustration. In a tab: the next
  * scheduled departures (never live) at its home station, the nearest station (opt-in location, worked
  * out on this device only) or a favourite trip, switched with the chips (the default comes from the
  * tab's settings). Tapping a train opens its stops; Timetable and Plan a trip open the tab's service.
@@ -24,11 +26,24 @@ export function TransitWidget() {
   const [tab, chooseTab] = useCurrentTab();
   const net = useMemo(() => (network.data && tab ? serviceNetwork(network.data, tab.service) : null), [network.data, tab]);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
-  if (!tab) return null;
-  const Scene = tab.service.Scene;
+  const addRef = useRef<HTMLElement | null>(null);
+  const [adding, setAdding] = useState(false);
 
-  // Arrow keys move between tabs (and choose them: there's nothing heavy to load).
+  // The focus view lives here, not in a tab, so it stays open (with Settings and its Undo) while tabs
+  // are removed or reordered. It shows the service of the tab it was opened from.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const [panel, setPanel] = useState<{ open: boolean; session: number; start: PanelStart; service: string }>({ open: false, session: 0, start: { mode: "timetable" }, service: "" });
+  const panelService = serviceById(panel.service);
+  const panelNet = useMemo(() => (network.data && panelService ? serviceNetwork(network.data, panelService) : null), [network.data, panelService]);
+  function openPanel(service: string, opener: HTMLElement, start: PanelStart) {
+    openerRef.current = opener;
+    setPanel((p) => ({ open: true, session: p.session + 1, start, service }));
+  }
+  const Scene = tab?.service.Scene;
+
+  // Arrow keys (and Home/End) move between tabs and choose them: nothing heavy to load.
   const onTabKey = (e: KeyboardEvent) => {
+    if (!tab) return;
     const i = tabs.findIndex((t) => t.id === tab.id);
     const j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
     if (j === null) return;
@@ -40,56 +55,95 @@ export function TransitWidget() {
 
   return (
     <div className="@container relative isolate flex flex-1 flex-col text-ink">
-      <Scene />
+      {Scene && <Scene />}
       <div className="relative flex flex-1 flex-col gap-4 p-5">
-        <h2 className="font-display text-lg font-bold">Transit</h2>
-        {tabs.length > 1 && (
-          <div role="tablist" aria-label="Transit services" className="-mx-1 -mt-2 flex gap-1 overflow-x-auto px-1" onKeyDown={onTabKey}>
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                ref={(el) => {
-                  if (el) tabRefs.current.set(t.id, el);
-                  else tabRefs.current.delete(t.id);
-                }}
-                id={`transit-tab-${t.id}`}
-                type="button"
-                role="tab"
-                aria-selected={t.id === tab.id}
-                aria-controls="transit-tabpanel"
-                tabIndex={t.id === tab.id ? 0 : -1}
-                className="min-h-10 shrink-0 border-b-2 border-transparent px-2 font-medium whitespace-nowrap text-ink/75 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-selected:border-ink aria-selected:font-semibold aria-selected:text-ink"
-                onClick={() => chooseTab(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
+        {/* Header: the title, then a tab bar (one tab per service; changes only when tapped). */}
+        <header className="grid gap-1">
+          <h2 className="font-display text-lg font-bold">Transit</h2>
+          {tab && (
+            <div role="tablist" aria-label="Transit services" className="-mx-5 flex overflow-x-auto border-b border-ink/15 px-3" onKeyDown={onTabKey}>
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  ref={(el) => {
+                    if (el) tabRefs.current.set(t.id, el);
+                    else tabRefs.current.delete(t.id);
+                  }}
+                  id={`transit-tab-${t.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={t.id === tab.id}
+                  aria-controls="transit-tabpanel"
+                  tabIndex={t.id === tab.id ? 0 : -1}
+                  className="-mb-px min-h-11 shrink-0 border-b-[3px] border-transparent px-2 font-display font-semibold whitespace-nowrap text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-selected:border-ink aria-selected:text-ink"
+                  onClick={() => chooseTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+        {tab ? (
+          <div id="transit-tabpanel" role="tabpanel" aria-labelledby={`transit-tab-${tab.id}`} className="flex flex-1 flex-col">
+            <TabBody key={tab.id} tab={tab} net={net} loading={network.loading} now={now} today={today} onOpen={openPanel} />
+          </div>
+        ) : (
+          <div className="grid flex-1 content-center justify-items-start gap-3 py-6">
+            <p className="font-display text-xl font-bold">No transit yet</p>
+            <p className="text-sm text-muted">Add the services you ride to see their next departures here.</p>
+            <button
+              type="button"
+              className="btn btn-primary inline-flex items-center gap-1.5 font-medium"
+              aria-haspopup="dialog"
+              onClick={(e) => {
+                addRef.current = e.currentTarget;
+                setAdding(true);
+              }}
+            >
+              <PlusIcon width={18} height={18} /> Add transit
+            </button>
           </div>
         )}
-        <div id="transit-tabpanel" className="flex flex-1 flex-col" {...(tabs.length > 1 && { role: "tabpanel", "aria-labelledby": `transit-tab-${tab.id}` })}>
-          <TabBody key={tab.id} tab={tab} net={net} loading={network.loading} now={now} today={today} />
-        </div>
       </div>
+      <AddTransitPanel open={adding} onClose={() => setAdding(false)} returnFocusRef={addRef} />
+      {panelNet && now && today && (
+        <TransitPanel
+          key={panel.session}
+          open={panel.open}
+          onClose={() => setPanel((p) => ({ ...p, open: false }))}
+          returnFocusRef={openerRef}
+          tab={panel.service}
+          net={panelNet}
+          now={now.getTime()}
+          today={today}
+          start={panel.start}
+        />
+      )}
     </div>
   );
 }
 
-function TabBody({ tab, net, loading, now, today }: { tab: ShownTab; net: TransitNetwork | null; loading: boolean; now: Date | null; today: string | null }) {
+function TabBody({
+  tab,
+  net,
+  loading,
+  now,
+  today,
+  onOpen,
+}: {
+  tab: ShownTab;
+  net: TransitNetwork | null;
+  loading: boolean;
+  now: Date | null;
+  today: string | null;
+  onOpen: (service: string, opener: HTMLElement, start: PanelStart) => void;
+}) {
+  const openPanel = (opener: HTMLElement, start: PanelStart) => onOpen(tab.id, opener, start);
   const settings = useTransitSettings(tab.id);
   const location = useCurrentLocation();
   const [chosen, setChosen] = useState<string | null>(null);
   const [swapped, setSwapped] = useState<Record<string, boolean>>({});
-
-  const openerRef = useRef<HTMLElement | null>(null);
-  const [open, setOpen] = useState(false);
-  const [session, setSession] = useState(0);
-  const [start, setStart] = useState<PanelStart>({ mode: "timetable" });
-  function openPanel(opener: HTMLElement, s: PanelStart) {
-    openerRef.current = opener;
-    setStart(s);
-    setSession((n) => n + 1);
-    setOpen(true);
-  }
 
   const favs = settings.favorites;
   const name = (id: string) => net?.stations.find((s) => s.id === id)?.name ?? "…";
@@ -109,7 +163,7 @@ function TabBody({ tab, net, loading, now, today }: { tab: ShownTab; net: Transi
             key={v.id}
             type="button"
             aria-pressed={view === v.id}
-            className="btn min-h-9 shrink-0 py-1 text-sm whitespace-nowrap aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg"
+            className="min-h-8 shrink-0 cursor-pointer rounded-full border border-line bg-sunk px-3 py-1 text-xs font-medium whitespace-nowrap hover:border-ink/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg"
             onClick={() => setChosen(v.id)}
           >
             {v.label}
@@ -173,19 +227,6 @@ function TabBody({ tab, net, loading, now, today }: { tab: ShownTab; net: Transi
         </button>
       </div>
 
-      {net && now && today && (
-        <TransitPanel
-          key={session}
-          open={open}
-          onClose={() => setOpen(false)}
-          returnFocusRef={openerRef}
-          tab={tab.id}
-          net={net}
-          now={now.getTime()}
-          today={today}
-          start={start}
-        />
-      )}
     </div>
   );
 }

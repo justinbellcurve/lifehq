@@ -13,6 +13,7 @@ import {
   moveTab,
   removeTab,
   renameTab,
+  reorderTabs,
   updateTab,
   visibleTabs,
   type FavoriteTrip,
@@ -98,7 +99,7 @@ const KEY = "transit";
 /** The saved settings, read as v2 (old single-set settings become the Trains tab until the first edit). */
 function useTransitStore() {
   const [stored, setStored] = useStored<unknown>(KEY);
-  const settings = useMemo(() => migrateTransit(stored, TRANSIT_SERVICE_IDS), [stored]);
+  const settings = useMemo(() => migrateTransit(stored), [stored]);
   return { settings, save: (next: TransitSettingsV2) => setStored(next) };
 }
 
@@ -108,7 +109,7 @@ export interface ShownTab {
   service: TransitService;
 }
 
-/** The tabs, in order, and the changes Settings makes (one tab per service, at least one shown). */
+/** The tabs, in order, and the changes Settings makes (one tab per service; none until the user adds one). */
 export function useTransitTabs() {
   const { settings, save } = useTransitStore();
   const tabs: ShownTab[] = visibleTabs(settings, TRANSIT_SERVICE_IDS).map((t) => {
@@ -117,13 +118,15 @@ export function useTransitTabs() {
   });
   return {
     tabs,
-    /** Services whose tab was removed (and can be added back, settings and name intact). */
+    /** Services not shown as a tab: never added, or removed (added back with settings and name intact). */
     addable: addableTabs(settings, TRANSIT_SERVICE_IDS).map((id) => serviceById(id)!),
     snapshot: () => settings,
     restore: (s: TransitSettingsV2) => save(s),
     add: (id: string) => save(addTab(settings, id)),
     remove: (id: string) => save(removeTab(settings, id, TRANSIT_SERVICE_IDS)),
     move: (id: string, by: -1 | 1) => save(moveTab(settings, id, by, TRANSIT_SERVICE_IDS)),
+    /** After a drop: the shown tabs in their new order. */
+    reorder: (order: string[]) => save(reorderTabs(settings, order, TRANSIT_SERVICE_IDS)),
     rename: (id: string, label: string) => save(renameTab(settings, id, label)),
   };
 }
@@ -179,7 +182,7 @@ export function useCurrentTab(): [ShownTab | null, (id: string) => void] {
   return [tabs.find((t) => t.id === id) ?? null, choose];
 }
 
-export { TRANSIT_SERVICES };
+export { TRANSIT_SERVICES, serviceById };
 
 // ---------- helpers ----------
 

@@ -137,3 +137,14 @@ export const LocateIcon = make(
     <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
   </>,
 );
+/** Drag handle: two columns of dots. */
+export const GripIcon = make(
+  <>
+    <circle cx="9" cy="6" r="1" />
+    <circle cx="15" cy="6" r="1" />
+    <circle cx="9" cy="12" r="1" />
+    <circle cx="15" cy="12" r="1" />
+    <circle cx="9" cy="18" r="1" />
+    <circle cx="15" cy="18" r="1" />
+  </>,
+);

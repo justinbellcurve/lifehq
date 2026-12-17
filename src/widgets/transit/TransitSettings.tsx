@@ -1,18 +1,32 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ChevronLeftIcon, CloseIcon, PencilIcon, PlusIcon, SwapIcon } from "@/components/icons";
+import { useId, useState, type ReactNode } from "react";
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type UniqueIdentifier,
+} from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { CloseIcon, GripIcon, PencilIcon, PlusIcon, SwapIcon } from "@/components/icons";
 import { Toast } from "@/components/Toast";
 import { favId, serviceNetwork, transitToday, useNetwork, useTransitSettings, useTransitTabs, type ShownTab } from "@/lib/transit";
 import type { TransitSettingsV2 } from "@/lib/transitTabs";
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { useNow } from "@/lib/useNow";
+import { AddTransitList } from "./AddTransit";
 import { DataNotice, StationSelect } from "./parts";
 
 /**
  * The Transit widget's settings (Menu > Widget settings > Transit, and the panel's Settings): the tabs
- * (one per service: rename, reorder, remove with Undo, add back), then each tab's home station, what
- * the card shows first and favourite trips. Synced across devices (`transit` key).
+ * (one per service: drag to reorder, rename, remove with Undo, Add transit), then each tab's home
+ * station, what the card shows first and favourite trips. Synced across devices (`transit` key).
  */
 export function TransitSettings() {
   const now = useNow();
@@ -33,8 +47,26 @@ export function TransitSettings() {
 function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [adding, setAdding] = useState(false);
   const [undo, setUndo] = useState<{ label: string; snapshot: TransitSettingsV2 } | null>(null);
-  const only = t.tabs.length <= 1;
+  const [order, setOrder] = useState<string[] | null>(null); // while dragging
+  // Announcements go inside the panel: the page behind a modal dialog is inert.
+  const [live, setLive] = useState<HTMLElement | null>(null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 80, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const ids = order ?? t.tabs.map((x) => x.id);
+  const byId = new Map(t.tabs.map((x) => [x.id, x]));
+  const rows = ids.map((id) => byId.get(id)).filter((x): x is ShownTab => !!x);
+  const label = (id: UniqueIdentifier) => byId.get(String(id))?.label ?? "Tab";
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${label(active.id)}. Use the arrow keys to move it, Space to drop, Escape to cancel.`,
+    onDragOver: ({ active, over }) => (over ? `${label(active.id)} is now at position ${ids.indexOf(String(over.id)) + 1} of ${ids.length}.` : undefined),
+    onDragEnd: ({ active }) => `Dropped ${label(active.id)}.`,
+    onDragCancel: ({ active }) => `Cancelled. ${label(active.id)} is back where it was.`,
+  };
   const save = (id: string) => {
     t.rename(id, draft);
     setEditing(null);
@@ -43,89 +75,111 @@ function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
     <section className="grid gap-3">
       <div>
         <h4 className="font-display text-lg font-bold">Transit tabs</h4>
-        <p className="text-sm text-muted">One tab per service, across the top of the card. {only && "With one tab, the card hides the tab row."}</p>
+        <p className="text-sm text-muted">One tab per service, across the top of the card. Drag the handle to reorder.</p>
       </div>
-      <ol className="grid gap-1" aria-label="Transit tabs">
-        {t.tabs.map((tab, i) => (
-          <li key={tab.id} className="flex min-h-12 items-center gap-1 rounded-xl bg-sunk py-1 pr-1 pl-3">
-            {editing === tab.id ? (
-              <form
-                className="flex min-w-0 flex-1 items-center gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  save(tab.id);
-                }}
-              >
-                <label className="sr-only" htmlFor={`tab-name-${tab.id}`}>
-                  Name for {tab.label}
-                </label>
-                <input
-                  id={`tab-name-${tab.id}`}
-                  className="field min-w-0 flex-1 py-1.5"
-                  value={draft}
-                  maxLength={40}
-                  placeholder={tab.service.label}
-                  autoFocus
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      e.stopPropagation(); // cancel the rename, not close the panel
-                      setEditing(null);
-                    }
-                  }}
-                />
-                <button type="submit" className="btn py-1.5 font-medium">
-                  Save
-                </button>
-              </form>
-            ) : (
-              <>
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {tab.label}
-                  {tab.label !== tab.service.label && <span className="text-sm font-normal text-muted"> · {tab.service.label}</span>}
-                </span>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={`Rename ${tab.label}`}
-                  onClick={() => {
-                    setDraft(tab.label === tab.service.label ? "" : tab.label);
-                    setEditing(tab.id);
-                  }}
-                >
-                  <PencilIcon width={18} height={18} />
-                </button>
-                <button type="button" className="icon-btn" aria-label={`Move ${tab.label} up`} disabled={i === 0} onClick={() => t.move(tab.id, -1)}>
-                  <ChevronLeftIcon width={18} height={18} className="rotate-90" />
-                </button>
-                <button type="button" className="icon-btn" aria-label={`Move ${tab.label} down`} disabled={i === t.tabs.length - 1} onClick={() => t.move(tab.id, 1)}>
-                  <ChevronLeftIcon width={18} height={18} className="-rotate-90" />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={only ? `${tab.label} can't be removed: at least one tab stays` : `Remove ${tab.label}`}
-                  disabled={only}
-                  onClick={() => {
-                    setUndo({ label: tab.label, snapshot: t.snapshot() });
-                    t.remove(tab.id);
-                  }}
-                >
-                  <CloseIcon width={18} height={18} />
-                </button>
-              </>
-            )}
-          </li>
-        ))}
-      </ol>
-      {t.addable.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {t.addable.map((s) => (
-            <button key={s.id} type="button" className="btn inline-flex items-center gap-1.5 font-medium" onClick={() => t.add(s.id)}>
-              <PlusIcon width={18} height={18} /> Add {s.label}
-            </button>
-          ))}
+      <div ref={setLive} />
+      {rows.length ? (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          accessibility={{ announcements, container: live ?? undefined, screenReaderInstructions: { draggable: "To reorder, press Space, then the arrow keys, then Space to drop." } }}
+          onDragStart={() => setOrder(t.tabs.map((x) => x.id))}
+          onDragOver={({ active, over }) => {
+            if (!over || active.id === over.id) return;
+            setOrder((o) => {
+              const cur = o ?? t.tabs.map((x) => x.id);
+              return arrayMove(cur, cur.indexOf(String(active.id)), cur.indexOf(String(over.id)));
+            });
+          }}
+          onDragEnd={() => {
+            if (order) t.reorder(order);
+            setOrder(null);
+          }}
+          onDragCancel={() => setOrder(null)}
+        >
+          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+            <ol className="grid gap-1" aria-label="Transit tabs">
+              {rows.map((tab) => (
+                <SortableTab key={tab.id} id={tab.id} label={tab.label}>
+                  {editing === tab.id ? (
+                    <form
+                      className="flex min-w-0 flex-1 items-center gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        save(tab.id);
+                      }}
+                    >
+                      <label className="sr-only" htmlFor={`tab-name-${tab.id}`}>
+                        Name for {tab.label}
+                      </label>
+                      <input
+                        id={`tab-name-${tab.id}`}
+                        className="field min-w-0 flex-1 py-1.5"
+                        value={draft}
+                        maxLength={40}
+                        placeholder={tab.service.label}
+                        autoFocus
+                        onChange={(e) => setDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            e.stopPropagation(); // cancel the rename, not close the panel
+                            setEditing(null);
+                          }
+                        }}
+                      />
+                      <button type="submit" className="btn py-1.5 font-medium">
+                        Save
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {tab.label}
+                        {tab.label !== tab.service.label && <span className="text-sm font-normal text-muted"> · {tab.service.label}</span>}
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Rename ${tab.label}`}
+                        onClick={() => {
+                          setDraft(tab.label === tab.service.label ? "" : tab.label);
+                          setEditing(tab.id);
+                        }}
+                      >
+                        <PencilIcon width={18} height={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Remove ${tab.label}`}
+                        onClick={() => {
+                          setUndo({ label: tab.label, snapshot: t.snapshot() });
+                          t.remove(tab.id);
+                        }}
+                      >
+                        <CloseIcon width={18} height={18} />
+                      </button>
+                    </>
+                  )}
+                </SortableTab>
+              ))}
+            </ol>
+          </SortableContext>
+        </DndContext>
+      ) : (
+        <p className="rounded-xl bg-sunk px-4 py-3 text-sm">No transit yet. Add a service to see it on the card.</p>
+      )}
+      {adding ? (
+        <div className="grid gap-2">
+          <AddTransitList t={t} />
+          <button type="button" className="btn justify-self-start font-medium" onClick={() => setAdding(false)}>
+            Done
+          </button>
         </div>
+      ) : (
+        <button type="button" className="btn inline-flex items-center gap-1.5 justify-self-start font-medium" aria-expanded={false} onClick={() => setAdding(true)}>
+          <PlusIcon width={18} height={18} /> Add transit
+        </button>
       )}
       {undo && (
         <Toast
@@ -140,6 +194,32 @@ function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
         />
       )}
     </section>
+  );
+}
+
+/** A tab row; only the handle starts a drag (so the panel still scrolls on a phone). */
+function SortableTab({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
+  return (
+    <li
+      ref={setNodeRef}
+      data-tab={id}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`relative flex min-h-12 items-center gap-1 rounded-xl bg-sunk py-1 pr-1 pl-1 ${isDragging ? "z-10 shadow-lg ring-2 ring-accent" : ""}`}
+    >
+      <button
+        ref={setActivatorNodeRef}
+        type="button"
+        className="icon-btn cursor-grab touch-none active:cursor-grabbing"
+        {...attributes}
+        {...listeners}
+        aria-label={`Reorder ${label}`}
+        aria-roledescription="sortable"
+      >
+        <GripIcon width={18} height={18} />
+      </button>
+      {children}
+    </li>
   );
 }
 
