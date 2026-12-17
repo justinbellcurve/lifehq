@@ -6,6 +6,7 @@ import { favId, nearestStation, serviceById, serviceNetwork, transitToday, useCu
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { useNow } from "@/lib/useNow";
 import { useCurrentLocation } from "@/lib/weather";
+import { ScrollRow } from "@/components/ScrollRow";
 import { AddTransitPanel } from "./transit/AddTransit";
 import { StationBoard, TripBoard } from "./transit/boards";
 import { TransitPanel, type PanelStart } from "./transit/TransitPanel";
@@ -61,10 +62,12 @@ export function TransitWidget() {
       {Scene && <Scene />}
       <div className="relative flex flex-1 flex-col gap-4 p-5">
         {/* Header: the title, then a tab bar (one tab per service; changes only when tapped). */}
-        <header className="grid gap-1">
+        <header className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
           <h2 className="font-display text-lg font-bold">Transit</h2>
           {tab && (
-            <div role="tablist" aria-label="Transit services" className="-mx-5 flex overflow-x-auto border-b border-ink/15 px-3" onKeyDown={onTabKey}>
+            // The baseline is on the wrapper and the underline inside each tab, so nothing overflows the row.
+            <div className="-mx-5 min-w-0 border-b border-ink/15">
+              <ScrollRow role="tablist" aria-label="Transit services" className="px-3" current={tab.id} onKeyDown={onTabKey}>
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -78,12 +81,13 @@ export function TransitWidget() {
                   aria-selected={t.id === tab.id}
                   aria-controls="transit-tabpanel"
                   tabIndex={t.id === tab.id ? 0 : -1}
-                  className="-mb-px min-h-11 shrink-0 border-b-[3px] border-transparent px-2 font-display font-semibold whitespace-nowrap text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-selected:border-ink aria-selected:text-ink"
+                  className="min-h-11 shrink-0 px-2 font-display font-semibold whitespace-nowrap text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-selected:text-ink aria-selected:shadow-[inset_0_-3px_0_var(--ink)]"
                   onClick={() => chooseTab(t.id)}
                 >
                   {t.label}
                 </button>
               ))}
+              </ScrollRow>
             </div>
           )}
         </header>
@@ -181,7 +185,7 @@ function TabBody({
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="group" aria-label="Show">
+      <ScrollRow className="-mx-1 -my-1 gap-1.5 px-1 py-1" role="group" aria-label="Show" current={view}>
         {views.map((v) => (
           <button
             key={v.id}
@@ -193,7 +197,7 @@ function TabBody({
             {v.label}
           </button>
         ))}
-      </div>
+      </ScrollRow>
 
       <div className="min-h-48 flex-1">
         {!now || !today || loading ? (

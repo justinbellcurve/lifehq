@@ -478,3 +478,11 @@ html:has(.slide-panel[open]) {
     opacity: 0;
   }
 }
+
+/* Rows that swipe sideways (ScrollRow): never a scrollbar, even with "Show scroll bars: Always". */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

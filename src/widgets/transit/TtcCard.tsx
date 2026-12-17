@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ScrollRow } from "@/components/ScrollRow";
 import { nearestStation, useTransitSettings, useTtcAlerts, type ShownTab } from "@/lib/transit";
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { useCurrentLocation } from "@/lib/weather";
@@ -45,7 +46,7 @@ export function TtcCard({
     <div className="flex flex-1 flex-col gap-4">
       <LineStatus alerts={alerts.data} error={alerts.error} compact />
 
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="group" aria-label="Show">
+      <ScrollRow className="-mx-1 -my-1 gap-1.5 px-1 py-1" role="group" aria-label="Show" current={view}>
         {views.map((v) => (
           <button
             key={v.id}
@@ -57,7 +58,7 @@ export function TtcCard({
             {v.label}
           </button>
         ))}
-      </div>
+      </ScrollRow>
 
       <div className="min-h-40 flex-1">
         {!net ? (

@@ -149,9 +149,12 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   timetables group by line + direction, line diagrams start at the busiest end.
   Client `src/lib/transit.ts`: Nearest uses the weather widget's opt-in location and is computed on the device (never
   sent). Card (bleed, own title, the tab's `Scene` behind it: `src/components/transit/`, static, light/dark, text only on
-  the sky or solid buttons, AA checked): a header tab bar (role=tablist, text labels, underline on the selected one,
-  arrow keys, scrolls sideways, shown whenever there's a tab, changes only when tapped), then smaller Home / Nearest /
-  favourite chips; by line at Union, else to/from Union; a day's service past midnight still counts as that day;
+  the sky or solid buttons, AA checked): a header tab bar (role=tablist, text labels, an inset underline on the selected
+  one with the baseline on its wrapper so nothing overflows the row, arrow keys, shown whenever there's a tab, changes
+  only when tapped), then smaller Home / Nearest / favourite chips. Both are a `ScrollRow` (`src/components/ScrollRow.tsx`):
+  never a scrollbar (`no-scrollbar` utility, even with "Show scroll bars: Always"), never vertical scroll, swipes sideways
+  with a soft fade at each edge that has more, and keeps the selected item in view (sideways only) until the user
+  scrolls it; a ScrollRow inside a grid or flex row needs `min-w-0` or it widens the card instead of scrolling; by line at Union, else to/from Union; a day's service past midnight still counts as that day;
   out-of-date data says so. Panel (`src/widgets/transit/`, held by the card so it stays open while tabs change; opened
   for the service of the tab it came from): timetable, trip
   planner, our own line diagram, train stops, settings (Transit tabs, then each tab's own).
