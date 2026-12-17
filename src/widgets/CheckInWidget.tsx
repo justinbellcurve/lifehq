@@ -147,9 +147,9 @@ export function CheckInWidget() {
 
   return (
     <div
-      // Desktop: as tall as the tallest usual state (the morning form with one priority left from
-      // yesterday), so the grid doesn't jump between states.
-      className="relative flex flex-1 flex-col lg:min-h-[640px]"
+      // As tall as its content in each state; when a taller neighbour stretches the card, the extra
+      // space goes below the footer, never between the sections.
+      className="relative flex flex-1 flex-col"
       data-phase={phase}
       // Typing (a text field has focus) holds the card where it is.
       onFocus={(e) => setFocused(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)}
@@ -255,7 +255,7 @@ export function CheckInWidget() {
           </button>
         )}
 
-        <div className="mt-auto flex flex-col items-stretch gap-x-8 gap-y-5 border-t border-line pt-[18px] sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col items-stretch gap-x-8 gap-y-5 border-t border-line pt-[18px] sm:flex-row sm:items-end sm:justify-between">
           <div className="sm:max-w-[440px] sm:flex-[0_1_440px]">
             <Suns suns={suns} inARow={inARow} />
           </div>

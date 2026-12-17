@@ -317,7 +317,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   unsaved answers stay on the device (`lifehq-checkin-draft:<date>`, not synced) until "Save and finish". History:
   past days newest first, read only, except yesterday (opens Close out). `CheckInScene`: sky and hills stretch, the
   sun sits at 72% (low in the morning, setting in the evening, with rays when closed; `.checkin-rise` once on close,
-  none with reduced motion). Desktop min height 640 px so the grid doesn't jump. Reminders read it through `dayStatus`.
+  none with reduced motion). No reserved height: the card is as tall as its content in each state, and the footer follows it (no `mt-auto`), so
+  when a taller neighbour stretches the row the extra space goes below the footer. Reminders read it through `dayStatus`.
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
