@@ -95,7 +95,9 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   location/Home, today's trip city, saved A–Z. Icons and the animated sky: `src/components/weather/`.
   The card's footer uses `CappedDots` (display only, never more than 4 dots + an ellipsis, so its width is fixed;
   the arrows cycle): one line from lg up (a narrow card shrinks "Add city" to its + icon); on phones the arrows
-  and dots get their own row. `SlideDots` (tappable) stays on the trip and sports cards.
+  and dots get their own row. `SlideDots` (tappable) stays on the trip and sports cards; sports opts in to
+  `windowed={5}`: a sliding window of at most 5 dots on a narrow card (never more than fit on one line), end dot
+  smaller when there are more that way, fixed width while cycling.
 - Sports ("My teams"): one `SportsProvider` per source (`src/lib/server/sports/`: teams, schedule, live), chosen per
   league in `providerFor` (ESPN's site API for NHL/NBA/MLB/NFL/MLS/WNBA; TheSportsDB free key for CFL, by ID only,
   rate-limited, rounds cached and shared; HockeyTech for the PWHL with `HOCKEYTECH_KEY`, server-only, else

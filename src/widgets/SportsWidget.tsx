@@ -135,7 +135,7 @@ export function SportsWidget() {
                 View teams
               </button>
               {favorites.length > 1 && (
-                <SlideDots label="Favourite teams" items={favorites.map((t) => t.name)} index={index} onPick={go} />
+                <SlideDots label="Favourite teams" items={favorites.map((t) => t.name)} index={index} onPick={go} windowed={5} />
               )}
               {addButton(!teams.length)}
             </div>
