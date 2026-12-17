@@ -1,13 +1,14 @@
 "use client";
 
-import { config } from "@/config";
 import { SyncStatus } from "@/components/auth/SyncStatus";
 import { AppMenu } from "@/components/menu/AppMenu";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useGreetingName } from "@/lib/profile";
 import { useNow } from "@/lib/useNow";
 
 export function GreetingWidget() {
   const now = useNow();
+  const name = useGreetingName();
   const hour = now?.getHours() ?? 12;
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
@@ -21,7 +22,7 @@ export function GreetingWidget() {
             : " "}
         </p>
         <h1 className="font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-          {now ? `${greeting}, ${config.name}` : `Welcome back, ${config.name}`}
+          {(now ? greeting : "Welcome back") + (name ? `, ${name}` : "")}
         </h1>
       </div>
       <div className="-mr-2 flex shrink-0 items-center gap-1 self-end">

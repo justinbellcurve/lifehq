@@ -1,5 +1,6 @@
 "use client";
 
+import { ZoneBanner } from "@/components/profile/ZoneBanner";
 import {
   closestCenter,
   DndContext,
@@ -200,6 +201,8 @@ export function Dashboard() {
       <section aria-label="Greeting" className="py-2 lg:col-span-12">
         <greeting.Component />
       </section>
+
+      {!editing && <ZoneBanner />}
 
       {editing && <EditBar doneRef={doneRef} onAdd={openAdd} onDone={finish} />}
 

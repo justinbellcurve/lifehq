@@ -163,3 +163,16 @@ export const GripIcon = make(
     <circle cx="15" cy="18" r="1" />
   </>,
 );
+export const UserIcon = make(
+  <>
+    <circle cx="12" cy="8.5" r="3.75" />
+    <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+  </>,
+);
+export const BellIcon = make(<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15ZM10 20.5a2.2 2.2 0 0 0 4 0" />);
+export const GlobeIcon = make(
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5S9.6 5.9 12 3.5Z" />
+  </>,
+);

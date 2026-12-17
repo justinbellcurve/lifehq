@@ -54,7 +54,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   (a publishable `sb_publishable_` key); never a secret / service_role key.
 - `src/lib/useNow.ts`: the clock. Never call `new Date()`/`Date.now()` during render or in server
   components (Cache Components fails the prerender); use `useNow()` or call it inside event handlers/effects.
-- `src/config.ts`: non-private settings only (name, home city coordinates).
+- `src/config.ts`: non-private settings only (home city coordinates, default home airports). Never a name: the
+  greeting reads the profile.
 - Theme setting: `src/lib/theme.ts` (`useTheme()`; system/light/dark in the `lifehq-theme` cookie). The inline
   script from `src/lib/themeScript.ts` sets `data-theme` on `<html>` before paint, so the root layout stays static
   (never read `cookies()` there). Use the `dark:` variant; it follows `data-theme`.
@@ -265,6 +266,36 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   City of Mississauga Terms of Use (open licence; whoever passes the data on includes the Terms or their URL, no
   endorsement or City marks): linked in the notice and in the data branch's README, with an archived copy (the City's
   PDF link is dead since Dec 2026).
+- Profile (Menu > Profile, the first item; `src/components/profile/`, pure logic in `src/lib/profileModel.ts`): synced
+  `profile` key `{ v: 1, fullName?, preferredName?, notifyEmail?, phone?: { country, e164 } }`, edited as a draft and
+  saved with Save (inline errors, focus to the first). The greeting uses the preferred name, then the first name, then
+  none (`greetingName`). Notification email: the sign-in email unless "A different email" (never touches auth). Mobile:
+  country `<select>` (names from `Intl.DisplayNames`, codes in `src/data/callingCodes.ts`) + number → E.164 (`toE164`).
+  A different email and the phone always say "Not verified yet": verification will be written by the server only (a
+  table users can read, not write) once sending exists; never store a verified flag in `user_data` (`readProfile`
+  drops any). Tests use example.com and 555 numbers only.
+- Time zone (for reminders only; dashboard clocks follow the device): its own synced key `timezone`
+  `{ v: 1, zone, home, keptFor? }` (`src/lib/timezoneModel.ts`, hooks in `src/lib/profile.ts`). Filled from the
+  device (`Intl`, never location) the first time, only once sync is `ready` (a new device must not overwrite it).
+  `home` is set by that fill or by hand, never inferred. `zonePrompt`: none when the zones match or `sameClock`
+  (same offsets now and for ~120 days, e.g. Toronto/New York); device zone = home → "Welcome back. Switch to Toronto
+  time?", else "Looks like you're travelling. Update your time zone to Madrid?". `ZoneBanner` on the dashboard shows it
+  only after a pointerdown/keydown on this device since its zone was seen, never switches by itself; Keep sets
+  `keptFor` (all devices), cleared only when a device that was in that zone (per device `lifehq-device-zone`) moves to
+  another (`deviceMoved`); X is per device (`lifehq-tz-dismissed`). Profile shows the same as a bubble with Update for
+  as long as the zones differ. `TimeZoneField`: searchable `Intl.supportedValuesOf("timeZone")` (city, zone, time
+  there) + a button for this device's zone.
+- Reminders (check-in widget's registry `Settings`, `src/widgets/checkin/ReminderSettings.tsx`; nothing is sent yet,
+  and the panel says so): synced per topic, `notifications.checkin` (`src/lib/remindersModel.ts`, pure, for the
+  future server job): `{ v: 1, time: "08:00", timeAt?, evening: { on: false, time: "19:00", at? }, pauseUntil?,
+  channels: { push|text|email: { level, days, at? } } }`, all Off by default. Levels: Off, Light (Sun), Average
+  (Wed + Sat), Persistent (every day); the top choice sets every usable channel (text needs a phone), "Custom" when
+  they differ; days editable per channel. `dueReminders` works in the profile zone on LifeHQ days (`zoneTime.ts`:
+  a day ends at 3:00 a.m.), compares check-in dates (the `checkin:<date>` keys, either part counts), never instants:
+  morning = no check-in from the day after the channel's previous reminder day through today (a Wednesday check-in
+  doesn't skip Saturday); evening nudge = today's evening part not done. Each kind and channel keeps the date it was
+  last sent for and skips when today is the same or earlier (no 20-hour rule: Toronto 7 p.m. → Madrid 7 p.m. next day
+  is 18 h). A channel/time changed after today's time waits for the next one. `describeReminders`: the summary line.
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
@@ -288,7 +319,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 3. [ ] Deploy to Vercel; install on phone
 4. [ ] Sports calendar: Maple Leafs, Raptors, Blue Jays, Bills, Tiger-Cats (find data sources; NHL/MLB have
        public schedule data, others likely need a third-party API)
-5. [ ] Push notifications (game starts, check-in reminder, trip/flight reminders)
+5. [ ] Push notifications (game starts, check-in reminder, trip/flight reminders). Reminder settings and rules are
+       built (`remindersModel.ts`); sending, verification and the server job are not.
 6. [ ] Later: daily news, subscriptions tracker, calendar, music, trip photo gallery, realtor.ca listings
 Known platform limits: no unified iMessage feed on iPhone; Spotify web playback needs Premium;
 no official YouTube Music playback API.

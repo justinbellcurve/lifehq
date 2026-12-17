@@ -10,7 +10,7 @@ const mono = IBM_Plex_Mono({ variable: "--font-code", subsets: ["latin"], weight
 
 export const metadata: Metadata = {
   title: "LifeHQ",
-  description: "Justin's personal home base: check-ins, travel, fitness, sports and more.",
+  description: "Your personal home base: check-ins, travel, fitness, sports and more.",
   appleWebApp: { capable: true, title: "LifeHQ", statusBarStyle: "default" },
 };
 

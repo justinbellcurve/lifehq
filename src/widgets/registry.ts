@@ -2,6 +2,7 @@ import { CheckCircleIcon, CloudSunIcon, PlaneIcon, TrainIcon, TrophyIcon, WaveIc
 import type { WidgetDefinition } from "./types";
 import { GreetingWidget } from "./GreetingWidget";
 import { CheckInWidget } from "./CheckInWidget";
+import { ReminderSettings } from "./checkin/ReminderSettings";
 import { WeatherWidget } from "./WeatherWidget";
 import { TripWidget } from "./TripWidget";
 import { SportsWidget } from "./SportsWidget";
@@ -23,8 +24,8 @@ export const widgets: WidgetDefinition[] = [
     description: "Mood, energy, gym and your top 3 for the day.",
     Icon: CheckCircleIcon,
     size: "wide",
-   
     Component: CheckInWidget,
+    Settings: ReminderSettings,
   },
   {
     id: "weather",

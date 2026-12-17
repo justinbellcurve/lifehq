@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "LifeHQ",
     short_name: "LifeHQ",
-    description: "Justin's personal home base.",
+    description: "Your personal home base.",
     start_url: "/",
     display: "standalone",
     background_color: "#13201e",
