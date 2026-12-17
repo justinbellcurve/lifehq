@@ -159,6 +159,8 @@ body {
     max-height: none;
     border: 0;
     border-left: 1px solid var(--line);
+    /* The dialog never scrolls (only each level's content area does), even from code. */
+    overflow: clip;
     background: var(--bg);
     color: var(--ink);
     translate: 100% 0;

@@ -1,5 +1,6 @@
 "use client";
 
+import { scrollIntoPanel } from "@/components/SlidePanel";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   closestCenter,
@@ -37,7 +38,8 @@ export function TransitSettings({ section }: { section?: string }) {
   useEffect(() => {
     if (!net || !section || shown.current) return;
     shown.current = true;
-    requestAnimationFrame(() => document.getElementById(`transit-settings-${section}`)?.scrollIntoView({ block: "start" }));
+    // Only the settings' own content area scrolls (scrollIntoView would scroll the panel itself).
+    requestAnimationFrame(() => scrollIntoPanel(document.getElementById(`transit-settings-${section}`)));
   }, [net, section]);
   if (!net) return <p className="text-sm text-muted">Loading stations…</p>;
   return (

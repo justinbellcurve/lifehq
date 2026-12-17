@@ -63,7 +63,10 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   with `useMenuNav().push/pop` (`menuNav.ts`); a widget's settings belong in its registry `Settings`, not here.
 - Focus views: `src/components/SlidePanel.tsx` is the one slide-in panel (dialog, focus, Esc/backdrop, a `sub`
   view, or a stack of them (deepest last), each with Back plus the same X: X closes the whole drawer at every level,
-  Back goes up one, focus returns to what opened the level). The menu and the trip, weather and sports views use
+  Back goes up one, focus returns to what opened the level). Only each level's content area
+  (`data-panel-scroll`, `position: relative`) scrolls: the dialog and its wrapper are `overflow: clip` and focus moves
+  with `preventScroll`, so nothing can push the headers out of view. To bring something into view in a panel use
+  `scrollIntoPanel(el)`, never `scrollIntoView` (it scrolls every ancestor). The menu and the trip, weather and sports views use
   it; a widget's "card + focus view" should too.
 - Trips: `src/lib/trips.ts` holds the model (trips -> stops: flight/stay/activity, city + coordinates), `useTrips()`
   and the pure date logic (`pickTrip`, `countdown`, `stopToday`, `tripSections`, `routeSummary`...) shared by the

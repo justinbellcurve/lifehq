@@ -47,6 +47,32 @@ interface Level {
  * Used by the app menu and the trip, weather and sports focus views.
  * Focus: opening a level focuses its Back; going back returns focus to what opened that level.
  */
+/**
+ * Each level's content area: the only part of a panel that scrolls. Relative, so sr-only and other
+ * absolutely positioned content is placed (and clipped) inside it, never stretching the panel.
+ */
+const SCROLL = "relative min-h-0 flex-1 overflow-y-auto px-2 pb-6";
+// Moving focus inside the panel must never scroll it (the headers would slide out of view).
+const NO_SCROLL = { preventScroll: true } as const;
+/** The slide-in of a level (`.slide-subpanel`), so content can wait for it to finish. */
+const SLIDE_MS = 280;
+
+/**
+ * Scrolls `el` to the top of its panel level's content area, and only that (unlike scrollIntoView,
+ * which scrolls every ancestor). Done again once the level has slid in, so it's in view when it lands.
+ */
+export function scrollIntoPanel(el: HTMLElement | null) {
+  const area = el?.closest<HTMLElement>("[data-panel-scroll]");
+  if (!el || !area) return;
+  const go = () => {
+    if (!el.isConnected) return;
+    const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    area.scrollTop += el.getBoundingClientRect().top - area.getBoundingClientRect().top - margin;
+  };
+  go();
+  setTimeout(go, SLIDE_MS + 40);
+}
+
 export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, sub, onBack, size = "sm", back, backButtonRef, mainKey, children }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -100,7 +126,7 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
       // Focus the close button of the view that's showing (everything under the top level is inert).
       const d = topRef.current.depth;
       openedIntoSub.current = d > 0;
-      (d > 0 ? subCloseRefs.current[d - 1] : closeRef.current)?.focus();
+      (d > 0 ? subCloseRefs.current[d - 1] : closeRef.current)?.focus(NO_SCROLL);
     } else if (!open && dialog.open) {
       dialog.close();
     }
@@ -121,17 +147,17 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
     if (depth > was) {
       // Pushed (one or more levels): the opener is in the level below.
       triggers.current[depth - 1] = active;
-      backRefs.current[depth - 1]?.focus();
+      backRefs.current[depth - 1]?.focus(NO_SCROLL);
     } else if (depth < was) {
       const t = triggers.current[depth];
       triggers.current.length = depth;
       const usable = t?.isConnected && dialog.contains(t) && !t.closest("[inert]");
-      (usable ? t : depth > 0 ? backRefs.current[depth - 1] : closeRef.current)?.focus();
+      (usable ? t : depth > 0 ? backRefs.current[depth - 1] : closeRef.current)?.focus(NO_SCROLL);
     } else if (depth > 0) {
       // The top level was swapped for another (e.g. a list inside a sub-view). That can only start
       // inside it (all below is inert), and its old content is gone, so keep the original opener.
       triggers.current[depth - 1] ??= active;
-      backRefs.current[depth - 1]?.focus();
+      backRefs.current[depth - 1]?.focus(NO_SCROLL);
     }
   }, [depth, topKey]);
 
@@ -154,7 +180,9 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
       }}
       onClick={onBackdropClick}
     >
-      <div className="relative h-full overflow-hidden">
+      {/* Clipped, not hidden: overflow: hidden can still be scrolled by code (scrollIntoView, focus),
+          which would slide the headers out of view. Only each level's content area scrolls. */}
+      <div className="relative h-full overflow-clip">
         <div className="absolute inset-0 flex flex-col" inert={depth > 0}>
           <header className={`flex items-center gap-1 py-3 pr-2 ${back ? "pl-2" : "pl-4"}`}>
             {back && (
@@ -175,7 +203,7 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
               <CloseIcon />
             </button>
           </header>
-          <div key={mainKey} className="flex-1 overflow-y-auto px-2 pb-6">
+          <div key={mainKey} data-panel-scroll className={SCROLL}>
             {children}
           </div>
         </div>
@@ -220,7 +248,7 @@ export function SlidePanel({ open, onClose, title, closeLabel, returnFocusRef, s
                   <CloseIcon />
                 </button>
               </header>
-              <div key={level.gen} className="flex-1 overflow-y-auto px-2 pb-6">
+              <div key={level.gen} data-panel-scroll className={SCROLL}>
                 {view.content}
               </div>
             </section>
