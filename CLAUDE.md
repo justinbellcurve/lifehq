@@ -319,6 +319,32 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   sun sits at 72% (low in the morning, setting in the evening, with rays when closed; `.checkin-rise` once on close,
   none with reduced motion). No reserved height: the card is as tall as its content in each state, and the footer follows it (no `mt-auto`), so
   when a taller neighbour stretches the row the extra space goes below the footer. Reminders read it through `dayStatus`.
+- News (`src/widgets/NewsWidget.tsx`, title "News"; parts in `src/widgets/news/`): headlines from the outlets' own
+  RSS feeds. Outlets live in one registry, `src/lib/newsSources.ts` (pure; outlet → sections, each with a `topic`: top,
+  canada, toronto, world, business, tech, sports, entertainment; custom feeds are "Your feeds"); adding an outlet is one
+  entry there. Every feed was checked in Dec 2026 (CBC, Global, Globe and Mail, Toronto Star, CTV, Sportsnet, BBC,
+  Guardian, NYT, NPR, Al Jazeera, DW, France 24, The Verge, Ars Technica); a feed is fetched only once ticked. These
+  are for personal, non-commercial use: **each outlet's terms need review before LifeHQ is shared with anyone else**
+  (some, e.g. Al Jazeera, don't allow third-party apps). A per-outlet `timeFix` corrects a feed's times (CTV:
+  "utc-mislabelled", UTC written with -0400, so the offset is ignored); a time still > 10 min ahead is shown as now
+  (fallback only). Headlines are shown exactly as the feed has them (entities decoded, whitespace collapsed), never
+  rewritten: card = headline only; panel = the feed's summary (HTML removed, cut at a word with "…") and the link.
+  Articles are never fetched or copied; an image only when the feed names one (media:content/thumbnail, image
+  enclosure), hotlinked. Pure logic in `src/lib/newsModel.ts` (`parseFeed` RSS/Atom/RDF, `buildStories`: same link
+  once, same story across outlets once with "Also in" (most words shared, within 48 h; the first to publish leads),
+  `filterStories`, `timeAgo`), tested in `news.test.ts`. Server: `src/lib/server/news.ts` (`loadFeed`, `use cache`
+  ~15 min per feed, failures 1 min; all feeds at once, a failure never blocks the others and is named in `failed`),
+  `/api/news` and `/api/news/check` (signed in). Every fetch, built-in or custom, goes through
+  `src/lib/server/safeFetch.ts`: http(s), ports 80/443, no credentials, the host resolved and every address checked
+  public (`src/lib/netAddress.ts` `isPublicAddress`: no private, loopback, link-local/metadata, CGNAT, ULA, mapped
+  private), then the socket connects to that checked address (pinned `lookup`, fresh agent), on every request and
+  each of up to 3 redirects; 6 s timeout, 2 MB cap. `NEWS_TEST_ORIGIN` (tests only) sends built-in feeds to a local
+  fixture and lets only that origin through. Settings: synced `news` key `{ v: 1, sections, custom: [{ id, url, name
+  }] }`; empty → "No news yet" + "Add sources" (outlets grouped Canada / International, each expands to its sections,
+  ticks save at once); the pencil has the same list plus "Add a feed by URL" (checked on the server, its name shown,
+  then Add). Card: topic chips (All + the topics chosen, a `ScrollRow`), the newest 6 (source · how long ago ·
+  headline, 3 lines max, new tab, noopener), failed sources named, More → `NewsPanel` (search, topic and source
+  filters). Opened headlines are dimmed, on this device only (`lifehq-news-read`, not synced).
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
@@ -344,6 +370,6 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
        public schedule data, others likely need a third-party API)
 5. [ ] Push notifications (game starts, check-in reminder, trip/flight reminders). Reminder settings and rules are
        built (`remindersModel.ts`); sending, verification and the server job are not.
-6. [ ] Later: daily news, subscriptions tracker, calendar, music, trip photo gallery, realtor.ca listings
+6. [ ] Later: subscriptions tracker, calendar, music, trip photo gallery, realtor.ca listings
 Known platform limits: no unified iMessage feed on iPhone; Spotify web playback needs Premium;
 no official YouTube Music playback API.

@@ -1,4 +1,4 @@
-import { CheckCircleIcon, CloudSunIcon, PlaneIcon, TrainIcon, TrophyIcon, WaveIcon } from "@/components/icons";
+import { CheckCircleIcon, CloudSunIcon, NewspaperIcon, PlaneIcon, TrainIcon, TrophyIcon, WaveIcon } from "@/components/icons";
 import type { WidgetDefinition } from "./types";
 import { GreetingWidget } from "./GreetingWidget";
 import { CheckInWidget } from "./CheckInWidget";
@@ -9,6 +9,8 @@ import { SportsWidget } from "./SportsWidget";
 import { HomeAirportSettings } from "./trip/HomeAirportSettings";
 import { TransitWidget } from "./TransitWidget";
 import { TransitSettings } from "./transit/TransitSettings";
+import { NewsWidget } from "./NewsWidget";
+import { NewsSettings } from "./news/SourcePicker";
 
 /**
  * Every module on the home screen. Order here = the default order (each person can reorder, remove
@@ -58,6 +60,15 @@ export const widgets: WidgetDefinition[] = [
     bleed: true,
     Component: TransitWidget,
     Settings: TransitSettings,
+  },
+  {
+    id: "news",
+    title: "News",
+    description: "Headlines from the outlets you choose, linking to their sites.",
+    Icon: NewspaperIcon,
+    size: "half",
+    Component: NewsWidget,
+    Settings: NewsSettings,
   },
 ];
 
