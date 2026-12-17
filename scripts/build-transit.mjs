@@ -61,6 +61,7 @@ const CANADA_ATTRIBUTION = "Contains information licensed under the Open Governm
 // The City's terms ask anyone passing the data on to include them, or this URL (as linked from
 // https://www.mississauga.ca/miway-transit/developer-download/).
 const MISSISSAUGA_TERMS = "http://www5.mississauga.ca/research_catalogue/CityofMississauga_TermsofUse.pdf";
+const MISSISSAUGA_TERMS_ARCHIVED = "https://web.archive.org/web/20261209232032/http://www5.mississauga.ca/research_catalogue/CityofMississauga_TermsofUse.pdf";
 const RAIL = 2;
 /** The oldest tz database the zone offsets may come from: the one checked against VIA's published times. */
 const MIN_TZDATA = "2026e";
@@ -706,7 +707,7 @@ writeFileSync(join(OUT, "status.json"), JSON.stringify(status, null, 2));
 writeFileSync(join(OUT, "vercel.json"), JSON.stringify({ git: { deploymentEnabled: false } }, null, 2) + "\n");
 writeFileSync(
   join(OUT, "README.md"),
-  `# Transit schedule data\n\nSchedules for the LifeHQ Transit widget, rebuilt daily from the official GTFS feeds by\n\`scripts/build-transit.mjs\` on main. This branch holds one commit, replaced each day.\n\n## GO Transit and UP Express data\n\n${LEGEND}\n\n${DISCLAIMER}\n\n## TTC data\n\n${TORONTO_ATTRIBUTION}\n\n## VIA Rail data\n\n${CANADA_ATTRIBUTION}\n\n## MiWay data\n\nContains data from the City of Mississauga, used under the City of Mississauga Terms of Use: ${MISSISSAUGA_TERMS}. Anyone receiving this data from here is bound by those terms. The City has not endorsed this app.\n`,
+  `# Transit schedule data\n\nSchedules for the LifeHQ Transit widget, rebuilt daily from the official GTFS feeds by\n\`scripts/build-transit.mjs\` on main. This branch holds one commit, replaced each day.\n\n## GO Transit and UP Express data\n\n${LEGEND}\n\n${DISCLAIMER}\n\n## TTC data\n\n${TORONTO_ATTRIBUTION}\n\n## VIA Rail data\n\n${CANADA_ATTRIBUTION}\n\n## MiWay data\n\nContains data from the City of Mississauga, used under the City of Mississauga Terms of Use: ${MISSISSAUGA_TERMS} (archived copy: ${MISSISSAUGA_TERMS_ARCHIVED}). Anyone receiving this data from here is bound by those terms. The City has not endorsed this app.\n`,
 );
 
 const published = Object.values(status.agencies).filter((a) => a.source !== "none").length;

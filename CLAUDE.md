@@ -263,7 +263,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   `byTab[tab].stops: [{ id, name? }]`; add, rename, drag to reorder, remove with Undo) and what the card shows first.
   `BusScene`: a generic pale bus on a suburban street at dusk, no MiWay or City logo, wordmark or livery. Terms: the
   City of Mississauga Terms of Use (open licence; whoever passes the data on includes the Terms or their URL, no
-  endorsement or City marks): linked in the notice and in the data branch's README.
+  endorsement or City marks): linked in the notice and in the data branch's README, with an archived copy (the City's
+  PDF link is dead since Dec 2026).
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn

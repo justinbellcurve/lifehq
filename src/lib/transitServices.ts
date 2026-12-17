@@ -54,6 +54,8 @@ export const TRANSIT_DISCLAIMER =
 
 /** The City of Mississauga's Terms of Use: anyone passing on its data must include them, or this URL. */
 export const MISSISSAUGA_TERMS = "http://www5.mississauga.ca/research_catalogue/CityofMississauga_TermsofUse.pdf";
+/** The City's link has gone dead (Dec 2026): an archived copy of the same document. */
+export const MISSISSAUGA_TERMS_ARCHIVED = "https://web.archive.org/web/20261209232032/http://www5.mississauga.ca/research_catalogue/CityofMississauga_TermsofUse.pdf";
 
 const ONTARIO: Region = { country: "Canada", area: "Ontario" };
 const CANADA: Region = { country: "Canada" };
@@ -116,7 +118,10 @@ export const TRANSIT_SERVICES: readonly TransitService[] = [
       "“Live” times are predictions for buses already on the road; other times are scheduled. Both can change.",
       "Contains data from the City of Mississauga, used under its Terms of Use. The City hasn’t endorsed this app.",
     ],
-    noticeLinks: [{ label: "City of Mississauga Terms of Use", href: MISSISSAUGA_TERMS }],
+    noticeLinks: [
+      { label: "City of Mississauga Terms of Use", href: MISSISSAUGA_TERMS },
+      { label: "Terms of Use (archived copy)", href: MISSISSAUGA_TERMS_ARCHIVED },
+    ],
     site: "https://www.mississauga.ca/miway-transit/",
   },
 ];
