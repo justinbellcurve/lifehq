@@ -102,4 +102,12 @@ describe("Add transit regions", () => {
     assert.deepEqual(g.map((x) => [x.region, x.services.map((s) => s.id)]), [["Ontario, Canada", ["a", "c"]], ["Quebec, Canada", ["b"]]]);
     assert.deepEqual(servicesByRegion([]), []);
   });
+
+  it("puts a country-wide service above that country's provinces, wherever it is in the registry", () => {
+    const on = { country: "Canada", area: "Ontario" };
+    const ca = { country: "Canada" };
+    const ny = { country: "United States", area: "New York" };
+    const g = servicesByRegion([{ id: "go", region: on }, { id: "nyc", region: ny }, { id: "ttc", region: on }, { id: "via", region: ca }]);
+    assert.deepEqual(g.map((x) => [x.region, x.services.map((s) => s.id)]), [["Canada-wide", ["via"]], ["Ontario, Canada", ["go", "ttc"]], ["New York, United States", ["nyc"]]]);
+  });
 });

@@ -7,6 +7,8 @@ export interface TransitNetworkStation {
   name: string;
   lat: number;
   lon: number;
+  /** Its zone for showing times (IANA), when it differs from its agency's. */
+  tz?: string;
   /** The agency stops behind it ("go:UN", "up:UN"). */
   stops: string[];
   /** Lines calling here ("go:LW"). */
@@ -33,7 +35,7 @@ export interface TransitNetwork {
   /** Each agency's hub station, if it has one. */
   hubs: Record<string, string | null>;
   /** Each agency's schedule: when it was built and the dates it covers. */
-  agencies: Record<string, { generated: string; covers: boolean; first: string | null; last: string | null; daysLeft: number; starts: string | null }>;
+  agencies: Record<string, { generated: string; covers: boolean; first: string | null; last: string | null; daysLeft: number; starts: string | null; zone?: string }>;
   lines: TransitNetworkLine[];
   stations: TransitNetworkStation[];
 }

@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { SubwayIcon, TrainIcon, type Icon } from "@/components/icons";
+import { IntercityScene } from "@/components/transit/IntercityScene";
 import { SubwayScene } from "@/components/transit/SubwayScene";
 import { TrainsScene } from "@/components/transit/TrainsScene";
 import type { Region } from "./transitTabs";
@@ -29,9 +30,11 @@ export interface TransitService {
   Scene: ComponentType;
   /**
    * "trips": scheduled departures, timetables and a trip planner (regional rail). "frequency": how often
-   * trains run, live arrivals where trustworthy, line alerts and a map (subway and LRT).
+   * trains run, live arrivals where trustworthy, line alerts and a map (subway and LRT). "intercity":
+   * trains days apart across time zones (favourite trips first, the next trains over 14 days, each
+   * time in its station's own zone).
    */
-  kind: "trips" | "frequency";
+  kind: "trips" | "frequency" | "intercity";
   /** What its data is and the attribution its licence requires, shown with this service only. */
   notice: readonly string[];
 }
@@ -44,8 +47,24 @@ export const TRANSIT_DISCLAIMER =
 
 
 const ONTARIO: Region = { country: "Canada", area: "Ontario" };
+const CANADA: Region = { country: "Canada" };
 
 export const TRANSIT_SERVICES: readonly TransitService[] = [
+  {
+    id: "via",
+    name: "VIA Rail",
+    label: "VIA",
+    description: "Intercity trains across Canada: the next trains and their stops, in local time.",
+    region: CANADA,
+    Icon: TrainIcon,
+    agencies: ["via"],
+    Scene: IntercityScene,
+    kind: "intercity",
+    notice: [
+      "Times are scheduled, from the published timetable, in each station’s local time. They don’t show delays or cancellations.",
+      "Contains information licensed under the Open Government Licence – Canada.",
+    ],
+  },
   {
     id: "trains",
     name: "GO Transit",

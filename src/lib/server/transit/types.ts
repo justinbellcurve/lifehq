@@ -18,4 +18,9 @@ export interface TransitProvider {
   departures(stationId: string, date: string): Promise<Departure[]>;
   trip(key: string, service: string): Promise<TripDetail | null>;
   rides(from: string, to: string, date: string): Promise<Ride[]>;
+  /** The next `limit` departures / trips after an instant, up to `days` days out (trains days apart). */
+  nextDepartures(stationId: string, after: number, days: number, limit: number): Promise<Departure[]>;
+  nextRides(from: string, to: string, after: number, days: number, limit: number): Promise<Ride[]>;
+  /** Whether any train in the current schedule goes from one to the other without a change. */
+  direct(from: string, to: string, today: string): Promise<boolean>;
 }

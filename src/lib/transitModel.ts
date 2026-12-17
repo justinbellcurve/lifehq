@@ -3,11 +3,13 @@
  * between two stations). No imports, so the data build script (scripts/build-transit.mjs), the
  * server and `node --test` all use this same file. Times are scheduled, never live.
  *
- * GTFS times count minutes from the service day's midnight and can pass 24:00 ("25:10:00" is 1:10
- * the next morning). Every date here is a service date "YYYY-MM-DD" in the agency's zone
- * (America/Toronto), whatever zone the device is in.
+ * GTFS times count minutes from the service day's midnight in the agency's zone and can pass 24:00
+ * ("25:10:00" is 1:10 the next morning; VIA's Canadian reaches Vancouver at "106:00"). Service dates
+ * "YYYY-MM-DD" are in the agency's zone (`TransitData.zone`, America/Toronto unless the feed says
+ * otherwise), whatever zone the device is in. Times are shown in each station's own zone.
  */
 
+/** The agency zone when a schedule doesn't name one (GO, UP and the TTC). */
 export const TRANSIT_ZONE = "America/Toronto";
 
 // ---------- the published data (one file per agency, see scripts/build-transit.mjs) ----------
@@ -27,7 +29,14 @@ export interface TransitStation {
   name: string;
   lat: number;
   lon: number;
+  /** IANA zone for showing its times (GTFS stop_timezone), when it differs from the agency's. */
+  tz?: string;
 }
+
+/** Per-stop flags of a trip (`TransitTrip.f`): boarding, getting off, and stops made only on request. */
+export const NO_PICKUP = 1;
+export const NO_DROP_OFF = 2;
+export const ON_REQUEST = 4;
 
 export interface TransitTrip {
   /** Key, unique in this file (the train number, with a suffix if it repeats). */
@@ -48,12 +57,16 @@ export interface TransitTrip {
   s: number[];
   /** Stations it passes without stopping (express), if any. */
   x?: string[];
+  /** Flags per stop (NO_PICKUP, NO_DROP_OFF, ON_REQUEST), only when any is set. */
+  f?: number[];
 }
 
 export interface TransitData {
   v: 1;
   agency: string;
   generated: string;
+  /** The agency's zone, which its times count in (default TRANSIT_ZONE). */
+  zone?: string;
   /** Every service date in the feed, sorted. */
   dates: string[];
   /**
@@ -314,6 +327,11 @@ export interface TripStop {
   /** Epoch ms; arrival is absent at the first stop, departure at the last. */
   arr?: number;
   dep?: number;
+  /** Stops only on request (tell the crew, or wave it down). */
+  request?: boolean;
+  /** Boarding only, or getting off only. */
+  noPickup?: boolean;
+  noDropOff?: boolean;
 }
 
 export interface TripDetail {
@@ -355,6 +373,11 @@ export interface TransitIndex {
   prev: Map<number, [number, Set<number>][]>;
   /** Per line and direction_id: toward the hub or away, when a trip doesn't pass it. */
   lineDir: Map<string, Direction>;
+  /** The agency's zone, and each station's own (for showing and for "which day"). */
+  zone: string;
+  stationZone: Map<string, string>;
+  /** Service days to look back so no trip still running is missed: the longest trip's days, plus one. */
+  lookBack: number;
 }
 
 export function indexData(data: TransitData): TransitIndex {
@@ -381,10 +404,24 @@ export function indexData(data: TransitData): TransitIndex {
     votes.set(k, (votes.get(k) ?? 0) + (h === p.length - 1 ? 1 : h === 0 ? -1 : 0));
   }
   const lineDir = new Map([...votes].map(([k, v]) => [k, (v >= 0 ? "in" : "out") as Direction]));
-  return { data, dateIndex, atStation, byKey, next, prev, lineDir };
+  const zone = data.zone ?? TRANSIT_ZONE;
+  const stationZone = new Map(data.stations.map((s) => [s.id, s.tz ?? zone]));
+  return { data, dateIndex, atStation, byKey, next, prev, lineDir, zone, stationZone, lookBack: lookBackDays(data) };
+}
+
+/**
+ * How many service days before a date can still have trains on it: the longest trip's days (the
+ * Canadian runs four), plus one for a station east of the agency's zone (its clock is later).
+ * 1 for a feed whose trips all end the day they start, as before.
+ */
+export function lookBackDays(data: Pick<TransitData, "trips">): number {
+  let max = 0;
+  for (const t of data.trips) max = Math.max(max, t.t.at(-1) ?? 0, t.a?.at(-1) ?? 0);
+  return Math.floor(max / 1440) + 1;
 }
 
 const runsOn = (t: TransitTrip, di: number | undefined) => di !== undefined && t.s.includes(di);
+const flag = (t: TransitTrip, pos: number, f: number) => !!t.f && (t.f[pos] & f) === f;
 const arrival = (t: TransitTrip, pos: number) => (t.a ? t.a[pos] : t.t[pos]);
 const linkOn = (links: [number, Set<number>][] | undefined, di: number) => links?.find(([, ds]) => ds.has(di))?.[0];
 
@@ -401,14 +438,14 @@ function directionAt(ix: TransitIndex, trip: number, pos: number, di: number): D
 }
 
 /** Departures from a station on one service date (not from a trip's last stop), sorted. */
-export function departuresFor(ix: TransitIndex, station: string, service: string, zone = TRANSIT_ZONE): Departure[] {
+export function departuresFor(ix: TransitIndex, station: string, service: string, zone = ix.zone): Departure[] {
   const di = ix.dateIndex.get(service);
   if (di === undefined) return [];
   const out: Departure[] = [];
   for (const [ti, pos] of ix.atStation.get(station) ?? []) {
     const t = ix.data.trips[ti];
     const p = ix.data.patterns[t.p];
-    if (pos === p.length - 1 || !runsOn(t, di)) continue;
+    if (pos === p.length - 1 || !runsOn(t, di) || flag(t, pos, NO_PICKUP)) continue;
     const n = linkOn(ix.next.get(ti), di);
     const nt = n !== undefined ? ix.data.trips[n] : undefined;
     out.push({
@@ -429,7 +466,7 @@ export function departuresFor(ix: TransitIndex, station: string, service: string
 }
 
 /** Every stop of a trip on a service date, with where it continues as another line. */
-export function tripDetail(ix: TransitIndex, key: string, service: string, zone = TRANSIT_ZONE): TripDetail | null {
+export function tripDetail(ix: TransitIndex, key: string, service: string, zone = ix.zone): TripDetail | null {
   const ti = ix.byKey.get(key);
   const di = ix.dateIndex.get(service);
   if (ti === undefined || di === undefined) return null;
@@ -448,6 +485,9 @@ export function tripDetail(ix: TransitIndex, key: string, service: string, zone 
       station,
       ...(i > 0 && { arr: instantOf(service, arrival(t, i), zone) }),
       ...(i < p.length - 1 && { dep: instantOf(service, t.t[i], zone) }),
+      ...(flag(t, i, ON_REQUEST) && { request: true }),
+      ...(i > 0 && i < p.length - 1 && flag(t, i, NO_PICKUP) && { noPickup: true }),
+      ...(i > 0 && i < p.length - 1 && flag(t, i, NO_DROP_OFF) && { noDropOff: true }),
     })),
     ...(nt && { continuesAt: { station: p.at(-1)!, line: nt.l, dest: nt.h, trip: nt.k } }),
   };
@@ -457,7 +497,7 @@ export function tripDetail(ix: TransitIndex, key: string, service: string, zone 
  * Trains from one station to another on a service date: only trains that stop at both (express
  * trains that pass either don't count), including through trains that change line at the hub.
  */
-export function ridesFor(ix: TransitIndex, from: string, to: string, service: string, zone = TRANSIT_ZONE): Ride[] {
+export function ridesFor(ix: TransitIndex, from: string, to: string, service: string, zone = ix.zone): Ride[] {
   const di = ix.dateIndex.get(service);
   if (di === undefined || from === to) return [];
   const out: Ride[] = [];
@@ -465,12 +505,13 @@ export function ridesFor(ix: TransitIndex, from: string, to: string, service: st
     const t = ix.data.trips[ti];
     if (!runsOn(t, di)) continue;
     const p = ix.data.patterns[t.p];
-    if (fpos === p.length - 1) {
+    if (fpos === p.length - 1 || flag(t, fpos, NO_PICKUP)) {
       continue;
     }
     const dep = instantOf(service, t.t[fpos], zone);
     const base = { agency: ix.data.agency, trip: t.k, service, line: t.l, dep, express: !!t.x?.length, id: `${ix.data.agency}:${t.k}@${service}` };
     const tpos = p.indexOf(to, fpos + 1);
+    if (tpos > fpos && flag(t, tpos, NO_DROP_OFF)) continue;
     if (tpos > fpos) {
       const arr = instantOf(service, arrival(t, tpos), zone);
       out.push({ ...base, dest: t.h, arr, minutes: Math.round((arr - dep) / 60_000) });
@@ -490,11 +531,79 @@ export function ridesFor(ix: TransitIndex, from: string, to: string, service: st
 }
 
 /**
- * What a query shows for a wall date: that service date, plus the previous one's trains that run
- * after midnight (e.g. 25:10), keeping only those on the wall date itself.
+ * What a query shows for a wall date in `zone` (the station's): every service date that can have
+ * trains on it, keeping only those on the wall date itself. That's `back` days before (yesterday's
+ * after-midnight trains; four days for a train like the Canadian) and `ahead` days after (a late
+ * train out west is already past midnight in the agency's zone). The defaults are a same-day network's.
  */
-export function onWallDate<T>(date: string, run: (service: string) => T[], at: (item: T) => number, zone = TRANSIT_ZONE): T[] {
-  return [...run(addDays(date, -1)), ...run(date)].filter((item) => wallAt(at(item), zone).date === date).sort((a, b) => at(a) - at(b));
+export function onWallDate<T>(date: string, run: (service: string) => T[], at: (item: T) => number, zone = TRANSIT_ZONE, back = 1, ahead = 0): T[] {
+  const out: T[] = [];
+  for (let i = -back; i <= ahead; i++) out.push(...run(addDays(date, i)));
+  return out.filter((item) => wallAt(at(item), zone).date === date).sort((a, b) => at(a) - at(b));
+}
+
+/**
+ * The next `limit` items at or after `after`, within `days` days: one pass over every service date
+ * that can have a train in that window (`back` days before its first, `ahead` after its last; dates
+ * in `zone`, the agency's). For trains days apart, holidays included: cancelled dates just have none.
+ */
+export function upcoming<T>(after: number, days: number, limit: number, run: (service: string) => T[], at: (item: T) => number, zone = TRANSIT_ZONE, back = 1, ahead = 1): T[] {
+  const until = after + days * 86_400_000;
+  const first = wallAt(after, zone).date;
+  const out: T[] = [];
+  for (let i = -back; i <= days + ahead; i++) out.push(...run(addDays(first, i)).filter((x) => at(x) >= after && at(x) < until));
+  return out.sort((a, b) => at(a) - at(b)).slice(0, limit);
+}
+
+/** Whether any trip in the schedule takes you from one station to the other (boarding and getting off allowed). */
+export function hasDirectTrain(ix: TransitIndex, from: string, to: string): boolean {
+  for (const [ti, fpos] of ix.atStation.get(from) ?? []) {
+    const t = ix.data.trips[ti];
+    const tpos = ix.data.patterns[t.p].indexOf(to, fpos + 1);
+    if (tpos > fpos && !flag(t, fpos, NO_PICKUP) && !flag(t, tpos, NO_DROP_OFF)) return true;
+  }
+  return false;
+}
+
+// ---------- local times (each station's own zone) ----------
+
+/** The wall date at an instant in a zone. */
+export const localDate = (ms: number, zone: string) => wallAt(ms, zone).date;
+
+/** "+N days" after a departure: arrival's local date (its zone) minus departure's (its zone). 0 = same day. */
+export const extraDays = (dep: number, depZone: string, arr: number, arrZone: string) => daysBetween(localDate(dep, depZone), localDate(arr, arrZone));
+
+/** "+1 day", "+3 days", or "" */
+export const plusDays = (n: number) => (n > 0 ? `+${n} day${n === 1 ? "" : "s"}` : "");
+
+/** Whether two zones show different clocks at that instant (a trip crossing zones shows each time's zone). */
+export const differentClocks = (ms: number, a: string, b: string) => wallAt(ms, a).minutes !== wallAt(ms, b).minutes || wallAt(ms, a).date !== wallAt(ms, b).date;
+
+// ---------- search ----------
+
+/** For matching: no accents, no case, no punctuation ("Montréal" and "montreal" match; "Québec" → "quebec"). */
+export const foldName = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Stations matching a search, best first: a name starting with it, then a word starting with it, then
+ * containing it. Accents and case don't matter.
+ */
+export function searchStations<S extends { name: string }>(stations: readonly S[], query: string, limit = 8): S[] {
+  const q = foldName(query);
+  if (!q) return [];
+  const scored: [S, number][] = [];
+  for (const s of stations) {
+    const n = foldName(s.name);
+    const score = n.startsWith(q) ? 0 : ` ${n}`.includes(` ${q}`) ? 1 : n.includes(q) ? 2 : -1;
+    if (score >= 0) scored.push([s, score]);
+  }
+  return scored.sort((a, b) => a[1] - b[1] || a[0].name.localeCompare(b[0].name)).slice(0, limit).map(([s]) => s);
 }
 
 /**

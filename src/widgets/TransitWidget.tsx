@@ -13,6 +13,8 @@ import { StationBoard, TripBoard } from "./transit/boards";
 import { TransitPanel, type PanelStart } from "./transit/TransitPanel";
 import { TtcCard } from "./transit/TtcCard";
 import { TtcPanel } from "./transit/TtcPanel";
+import { ViaCard } from "./transit/ViaCard";
+import { ViaPanel } from "./transit/ViaPanel";
 
 /**
  * Transit: one tab per service the user has added (transitServices.ts; "Add transit" when there are
@@ -21,7 +23,8 @@ import { TtcPanel } from "./transit/TtcPanel";
  * scheduled departures (never live) at its home station, the nearest station (opt-in location, worked
  * out on this device only) or a favourite trip, switched with the chips (the default comes from the
  * tab's settings). Tapping a train opens its stops; Timetable and Plan a trip open the tab's service.
- * A "frequency" service (TTC) has its own card and panel instead (line status, how often, a map).
+ * A "frequency" service (TTC) has its own card and panel instead (line status, how often, a map), and
+ * so does an "intercity" one (VIA Rail: favourite trips first, trains days apart, local times).
  */
 export function TransitWidget() {
   const now = useNow();
@@ -104,6 +107,12 @@ export function TransitWidget() {
               ) : (
                 <p className="text-sm text-muted">Loading…</p>
               )
+            ) : tab.service.kind === "intercity" ? (
+              now && !network.loading ? (
+                <ViaCard key={tab.id} tab={tab} net={net} now={now} onOpen={(el, start) => openPanel(tab.id, el, start)} nearest={Nearest} />
+              ) : (
+                <p className="text-sm text-muted">Loading…</p>
+              )
             ) : (
               <TabBody key={tab.id} tab={tab} net={net} loading={network.loading} now={now} today={today} onOpen={openPanel} />
             )}
@@ -137,6 +146,18 @@ export function TransitWidget() {
           net={panelNet}
           now={now.getTime()}
           today={today}
+          start={panel.start}
+        />
+      )}
+      {panelNet && now && panelService?.kind === "intercity" && (
+        <ViaPanel
+          key={panel.session}
+          open={panel.open}
+          onClose={() => setPanel((p) => ({ ...p, open: false }))}
+          returnFocusRef={openerRef}
+          tab={panel.service}
+          net={panelNet}
+          now={now.getTime()}
           start={panel.start}
         />
       )}

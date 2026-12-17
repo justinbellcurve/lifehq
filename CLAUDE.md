@@ -127,7 +127,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   against the provider's cached team list first. Google/Outlook links need https (disabled on localhost).
 - Transit (title "Transit"; services named after their operator in plain text, no logos or wordmarks): data from the official GTFS feeds, built by
   `scripts/build-transit.mjs` (GO/UP: rail only; each distinct trip once with its dates; through trains linked; express
-  stops marked. TTC: see below) and published daily by `.github/workflows/transit-data.yml` to the `transit-data` branch
+  stops marked. TTC and VIA Rail: see below; `--only via` rebuilds one agency and keeps the others) and published daily by `.github/workflows/transit-data.yml` to the `transit-data` branch
   (one commit, force-pushed; main never changes; `vercel.json` on main and on that branch keeps it from deploying). Each
   agency is checked alone (`checkFeed`): one that has already ended is rejected (the last good copy is kept), one that
   starts later is accepted; warns under 7 days left or a missing line. Schedules side by side: agencies publish the next
@@ -135,7 +135,11 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   answers each service date from the newest file that has it (stop IDs are never mixed between files) and
   `pruneSchedules` drops a file only when every date it has left comes from a newer one (`scheduleFiles.ts` loads them;
   an old single-file copy still reads). Pure logic in `src/lib/transitModel.ts` (no imports: the script, server and `npm test` share it): service dates
-  in America/Toronto whatever the device zone, times past 24:00, `linkThroughTrips` (no feed trip runs past Union: a
+  and GTFS times in the agency's zone (`TransitData.zone`, default `TRANSIT_ZONE` America/Toronto) whatever the device
+  zone, shown in each station's own (`tz`, from stop_timezone), times past 24:00 (VIA's Canadian: "106:00"); a wall
+  date's query looks back `lookBack` service days (the longest trip's days + 1; 1 for GO, so its results are unchanged)
+  and, for a station west of the agency's zone, one ahead, keeping what falls on the station's local date
+  (`onWallDate`); `upcoming` finds the next N within 14 days in one pass; `linkThroughTrips` (no feed trip runs past Union: a
   through train is two trips with the same service + block, second leaving Union within 15 min, only when the line
   changes), `skippedStops` (express = skips a stop another trip makes between the same two consecutive stops),
   `ridesFor` (only trains stopping at both, through trains included), `onWallDate` (yesterday's after-midnight trains),
@@ -195,6 +199,25 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   an alert ringed), a station sub-view (its trains, Make home), Now / Planned alerts. `SubwayScene`: a generic platform
   and train, no TTC logo, map artwork or livery. Notice: "Contains information licensed under the Open Government
   Licence – Toronto."
+  VIA Rail tab (`kind: "intercity"`, region "Canada-wide": `Region.area` absent, listed above the provinces): the build
+  keeps trains only (the Montréal airport shuttle bus, route_type 3, is out), ends the Maple Leaf at Niagara Falls,
+  Ontario (`border`: stop code NIAG; the US stops are dropped), keys stations by stop code ("via:TRTO", stable across
+  feeds), lines by route (every short name is "VIA Rail"), trains by number ("97-64" → "97"), stops its dates at
+  feed_end_date (the calendars run to 2030) and keeps per-stop flags (`f`: NO_PICKUP, NO_DROP_OFF, ON_REQUEST: shown
+  as "Getting off only", "Boarding only", "Request stop"; rides and departures respect them). Its times are in Toronto
+  time, as GTFS says (checked Dec 2026: 750 of 750 published times on 11 trains match viarail.ca read that way; the
+  machine's tzdata 2026e has Manitoba, Alberta and BC on one offset all year, so in winter Winnipeg equals Toronto).
+  `/api/transit/next?station=|from&to&after&limit` (`nextTrains`, `useNextTrains`: `after` rounded to 15 min) gives
+  the next trains up to 14 days out in one request, with `direct` (any train links the two at all; direct trains
+  only). Card (`ViaCard`): favourite trips first (until "Card shows first" is set), each its next 3 trains (`RideRow`:
+  "Train 1", the date when it isn't today there, "9:55 a.m. ET → 8:00 a.m. PT +4 days", `longDuration` from real
+  elapsed time; zones only when the ends' clocks differ); no favourites → From / To first (saved as a favourite); Home
+  and Nearest: a station's next trains; "No trains in the next 14 days" / "No direct train between …", never "no
+  more today". Panel (`ViaPanel`): trip planner and station timetable, each the next trains or one date's; a train's
+  stops (`ViaTripStops`) in local time, the zone wherever its name changes, "+N days" from the day it left. Stations
+  are picked with `StationSearch` (combobox; `searchStations`/`foldName`: accents and case ignored, "Montreal" finds
+  "Montréal"), also in its settings. `IntercityScene`: a generic train in mountains and forest, no VIA logo, wordmark
+  or livery. Notice: "Contains information licensed under the Open Government Licence – Canada."
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn

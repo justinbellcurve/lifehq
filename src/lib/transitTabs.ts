@@ -158,21 +158,28 @@ export function updateTab(s: TransitSettingsV2, id: string, patch: Partial<TabSe
 
 export interface Region {
   country: string;
-  /** Province or state. */
-  area: string;
+  /** Province or state; none for a service across the whole country (VIA Rail). */
+  area?: string;
 }
 
-/** "Ontario, Canada" */
-export const regionName = (r: Region) => `${r.area}, ${r.country}`;
+/** "Ontario, Canada", or "Canada-wide" */
+export const regionName = (r: Region) => (r.area ? `${r.area}, ${r.country}` : `${r.country}-wide`);
 
-/** Services under their region's heading, regions in the order they first appear (only regions with a service). */
+/**
+ * Services under their region's heading, regions in the order they first appear (only regions with a
+ * service), except that a country-wide region comes before that country's provinces or states.
+ */
 export function servicesByRegion<S extends { region: Region }>(services: readonly S[]): { region: string; services: S[] }[] {
-  const out: { region: string; services: S[] }[] = [];
+  const out: { region: string; country: string; wide: boolean; services: S[] }[] = [];
   for (const s of services) {
     const name = regionName(s.region);
     const group = out.find((g) => g.region === name);
     if (group) group.services.push(s);
-    else out.push({ region: name, services: [s] });
+    else out.push({ region: name, country: s.region.country, wide: !s.region.area, services: [s] });
   }
-  return out;
+  const firstOf = (country: string) => out.findIndex((g) => g.country === country);
+  return out
+    .map((g, i) => ({ g, key: g.wide ? firstOf(g.country) - 0.5 : i }))
+    .sort((a, b) => a.key - b.key)
+    .map(({ g }) => ({ region: g.region, services: g.services }));
 }

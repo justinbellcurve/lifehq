@@ -30,8 +30,27 @@ const FEEDS = [
   { agency: "up", kind: "trips", url: "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/UP-GTFS.zip", hub: "UN", lineNames: { UP: "Union–Pearson" } },
   // Toronto's open data catalogue: the ZIP's address is looked up each run (it changes with each release).
   { agency: "ttc", kind: "frequency", catalogue: "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/package_show?id=ttc-routes-and-schedules" },
+  // VIA Rail: trains only (its Montréal airport shuttle bus is left out); Canada only, so the Maple Leaf
+  // ends at Niagara Falls, Ontario (Amtrak runs it on to New York). Stations are keyed by stop code
+  // ("TRTO"), lines by route (every route's short name is "VIA Rail"), trains by their number; each
+  // stop keeps its zone and its boarding / getting-off / on-request flags. The calendars run years
+  // past the feed's end date, so dates stop there.
+  {
+    agency: "via",
+    kind: "trips",
+    url: "https://www.viarail.ca/sites/all/files/gtfs/viarail.zip",
+    hub: null,
+    stationIds: "code",
+    lineIds: "route",
+    numbers: "short",
+    flags: true,
+    rawNames: true,
+    endAtFeedEnd: true,
+    border: { stop: "NIAG", zone: "America/Toronto" },
+  },
 ];
 const TORONTO_ATTRIBUTION = "Contains information licensed under the Open Government Licence – Toronto.";
+const CANADA_ATTRIBUTION = "Contains information licensed under the Open Government Licence – Canada.";
 const RAIL = 2;
 
 const LEGEND =
@@ -48,6 +67,8 @@ const args = Object.fromEntries(
     .map((a) => a.trim().split(/\s+/)),
 );
 const OUT = args.out ?? "transit-out";
+/** --only via,ttc: rebuild just these; the others keep their copy from --previous. */
+const ONLY = args.only ? String(args.only).split(",") : null;
 const PREVIOUS = args.previous ?? null;
 const TODAY = args.today ?? wallAt(Date.now()).date;
 
@@ -118,18 +139,30 @@ function serviceDates(zip) {
 
 function build(feed, zip) {
   const routes = readFeed(zip, "routes.txt").filter((r) => Number(r.route_type) === RAIL);
-  const lineOf = new Map(routes.map((r) => [r.route_id, r.route_short_name || r.route_id]));
+  const lineOf = new Map(routes.map((r) => [r.route_id, feed.lineIds === "route" ? r.route_id : r.route_short_name || r.route_id]));
+  const name = (n) => (feed.rawNames ? n.trim() : cleanName(n));
+  const zone = readFeed(zip, "agency.txt")[0]?.agency_timezone || "America/Toronto";
+  const allStops = readFeed(zip, "stops.txt");
+  // A station's ID: the agency's stop ID, or its stop code where IDs aren't stable between feeds.
+  const idOf = new Map(allStops.map((s) => [s.stop_id, feed.stationIds === "code" && s.stop_code ? s.stop_code : s.stop_id]));
+  const stopTz = new Map(allStops.map((s) => [idOf.get(s.stop_id), s.stop_timezone || zone]));
+  if (feed.border) stopTz.set(feed.border.stop, feed.border.zone);
   const lines = [...new Map(routes.map((r) => [lineOf.get(r.route_id), r])).values()].map((r) => {
     const id = lineOf.get(r.route_id);
     return {
       id,
-      name: feed.lineNames?.[id] ?? cleanName(r.route_long_name || id),
+      name: feed.lineNames?.[id] ?? name(r.route_long_name || id),
       color: `#${(r.route_color || "555555").toLowerCase()}`,
       text: `#${(r.route_text_color || "ffffff").toLowerCase()}`,
     };
   });
 
   const services = serviceDates(zip);
+  if (feed.endAtFeedEnd) {
+    const info = readFeed(zip, "feed_info.txt", false)[0];
+    const [first, last] = [info?.feed_start_date, info?.feed_end_date].map((d) => (d ? iso(d) : null));
+    for (const set of services.values()) for (const d of set) if ((first && d < first) || (last && d > last)) set.delete(d);
+  }
   const raw = readFeed(zip, "trips.txt").filter((t) => lineOf.has(t.route_id));
   const rawById = new Map(raw.map((t) => [t.trip_id, t]));
 
@@ -140,7 +173,19 @@ function build(feed, zip) {
     if (st.pickup_type === "1" && st.drop_off_type === "1") continue; // passes without stopping
     (times.get(st.trip_id) ?? times.set(st.trip_id, []).get(st.trip_id)).push(st);
   }
-  for (const list of times.values()) list.sort((a, b) => Number(a.stop_sequence) - Number(b.stop_sequence));
+  for (const [id, list] of times) {
+    list.sort((a, b) => Number(a.stop_sequence) - Number(b.stop_sequence));
+    for (const s of list) s.stop_id = idOf.get(s.stop_id) ?? s.stop_id;
+    // A train crossing the border: keep only this side of it (the side with the agency's own zone).
+    const b = feed.border ? list.findIndex((s) => s.stop_id === feed.border.stop) : -1;
+    if (b >= 0) {
+      const before = list.slice(0, b + 1);
+      const keep = before.some((s, i) => i < b && stopTz.get(s.stop_id) === feed.border.zone) ? before : list.slice(b);
+      keep.cut = keep.length < list.length;
+      times.set(id, keep);
+    }
+  }
+  const flagsOf = (s) => (s.pickup_type === "1" ? 1 : 0) | (s.drop_off_type === "1" ? 2 : 0) | (s.pickup_type === "3" || s.drop_off_type === "3" ? 4 : 0);
 
   // Distinct trips: the same line, destination, stops and times, whatever the date.
   const distinct = new Map();
@@ -152,10 +197,14 @@ function build(feed, zip) {
     const stops = st.map((s) => s.stop_id);
     const dep = st.map((s) => gtfsMinutes(s.departure_time || s.arrival_time));
     const arr = st.map((s) => gtfsMinutes(s.arrival_time || s.departure_time));
-    const sig = JSON.stringify([lineOf.get(t.route_id), t.trip_headsign, t.direction_id, stops, dep, arr]);
+    const flags = feed.flags ? st.map(flagsOf) : [];
+    const sig = JSON.stringify([lineOf.get(t.route_id), t.trip_headsign, t.direction_id, stops, dep, arr, flags]);
     let d = distinct.get(sig);
     if (!d) {
-      d = { line: lineOf.get(t.route_id), dir: Number(t.direction_id) || 0, head: cleanName(t.trip_headsign || ""), stops, dep, arr, dates: new Set(), number: t.trip_id.split("-").at(-1) };
+      // A train cut at the border ends (or starts) there: it's headed for the last stop kept.
+      const head = st.cut ? (allStops.find((s) => idOf.get(s.stop_id) === stops.at(-1))?.stop_name ?? "") : t.trip_headsign || "";
+      const number = feed.numbers === "short" && t.trip_short_name ? t.trip_short_name.split("-")[0] : t.trip_id.split("-").at(-1);
+      d = { line: lineOf.get(t.route_id), dir: Number(t.direction_id) || 0, head: name(head), stops, dep, arr, flags, dates: new Set(), number };
       distinct.set(sig, d);
     }
     for (const date of dates) d.dates.add(date);
@@ -206,15 +255,20 @@ function build(feed, zip) {
   }
 
   const usedStops = new Set(patterns.flat());
-  const stations = readFeed(zip, "stops.txt")
-    .filter((s) => usedStops.has(s.stop_id))
-    .map((s) => ({ id: s.stop_id, name: cleanName(s.stop_name), lat: Number(s.stop_lat), lon: Number(s.stop_lon) }))
+  const stations = allStops
+    .filter((s) => usedStops.has(idOf.get(s.stop_id)))
+    .map((s) => {
+      const id = idOf.get(s.stop_id);
+      const tz = stopTz.get(id);
+      return { id, name: name(s.stop_name), lat: Number(s.stop_lat), lon: Number(s.stop_lon), ...(tz !== zone && { tz }) };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return {
     v: 1,
     agency: feed.agency,
     generated: new Date().toISOString(),
+    ...(zone !== "America/Toronto" && { zone }),
     dates: allDates,
     hub: feed.hub ?? null,
     lines: lines.filter((l) => list.some((d) => d.line === l.id)),
@@ -230,6 +284,7 @@ function build(feed, zip) {
       ...(d.arr.some((m, i) => m !== d.dep[i]) && { a: d.arr }),
       s: [...d.dates].map((x) => dateIdx.get(x)).sort((x, y) => x - y),
       ...(skipped[d.pattern].length && { x: skipped[d.pattern] }),
+      ...(d.flags.some(Boolean) && { f: d.flags }),
     })),
     links: [...links].filter(([, s]) => s.size).map(([k, s]) => [...k.split(">").map(Number), [...s].sort((x, y) => x - y)]),
   };
@@ -409,6 +464,7 @@ for (const feed of FEEDS) {
   const report = { source: "previous", errors: [], warnings: [] };
   let entries = previous;
   try {
+    if (ONLY && !ONLY.includes(feed.agency)) throw Object.assign(new Error("not rebuilt this run (--only)"), { skipped: true });
     const res = await fetch(await feedUrl(feed), { headers: { "User-Agent": "transit-schedule-builder" } });
     if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
     const zip = join(tmp, `${feed.agency}.zip`);
@@ -430,7 +486,8 @@ for (const feed of FEEDS) {
     report.source = "new";
     report.size = { [feed.kind === "frequency" ? "platforms" : "trips"]: trips, bytes: json.length };
   } catch (e) {
-    report.errors = report.errors.length ? report.errors : [e.message];
+    if (e.skipped) report.skipped = true;
+    else report.errors = report.errors.length ? report.errors : [e.message];
   }
   entries = pruneSchedules(entries, TODAY);
   for (const e of entries) copyFileSync(e.from, join(OUT, e.file));
@@ -441,7 +498,7 @@ for (const feed of FEEDS) {
   if (entries.length && !cover.covers) report.warnings.push(cover.starts ? `no schedule for today; the next starts ${cover.starts}` : "no schedule for today");
   else if (entries.length && cover.daysLeft < 7) report.warnings.push(`only ${cover.daysLeft} day${cover.daysLeft === 1 ? "" : "s"} left in all (ends ${cover.last})`);
   status.agencies[feed.agency] = report;
-  const where = report.source === "new" ? "updated" : report.source === "previous" ? "kept the last good copy" : "NOTHING TO PUBLISH";
+  const where = report.source === "new" ? "updated" : report.skipped ? "not rebuilt (--only), copy kept" : report.source === "previous" ? "kept the last good copy" : "NOTHING TO PUBLISH";
   console.log(`${feed.agency}: ${where}; schedules ${report.schedules.map((s) => s.dates.join(" to ")).join(", ") || "none"}${report.size ? ` (${Object.entries(report.size).map(([k, v]) => (k === "bytes" ? `${Math.round(v / 1024)} KB` : `${v} ${k}`)).join(", ")})` : ""}`);
   for (const w of [...new Set(report.warnings)]) console.log(`  warning: ${w}`);
   for (const er of report.errors) console.log(`  error: ${er}`);
@@ -453,7 +510,7 @@ writeFileSync(join(OUT, "status.json"), JSON.stringify(status, null, 2));
 writeFileSync(join(OUT, "vercel.json"), JSON.stringify({ git: { deploymentEnabled: false } }, null, 2) + "\n");
 writeFileSync(
   join(OUT, "README.md"),
-  `# Transit schedule data\n\nSchedules for the LifeHQ Transit widget, rebuilt daily from the official GTFS feeds by\n\`scripts/build-transit.mjs\` on main. This branch holds one commit, replaced each day.\n\n## GO Transit and UP Express data\n\n${LEGEND}\n\n${DISCLAIMER}\n\n## TTC data\n\n${TORONTO_ATTRIBUTION}\n`,
+  `# Transit schedule data\n\nSchedules for the LifeHQ Transit widget, rebuilt daily from the official GTFS feeds by\n\`scripts/build-transit.mjs\` on main. This branch holds one commit, replaced each day.\n\n## GO Transit and UP Express data\n\n${LEGEND}\n\n${DISCLAIMER}\n\n## TTC data\n\n${TORONTO_ATTRIBUTION}\n\n## VIA Rail data\n\n${CANADA_ATTRIBUTION}\n`,
 );
 
 const published = Object.values(status.agencies).filter((a) => a.source !== "none").length;

@@ -38,6 +38,43 @@ const ridesRemote = createRemote<{ rides: Ride[]; stale: string[] }>({ freshMs: 
 const ttcStationRemote = createRemote<TtcStationView>({ freshMs: 30 * 60_000 });
 const ttcLiveRemote = createRemote<TtcLive>({ freshMs: 30_000, retryMs: 30_000 });
 const ttcAlertsRemote = createRemote<TtcAlerts>({ freshMs: 60_000, retryMs: 60_000 });
+const nextRemote = createRemote<NextTrains>({ freshMs: 10 * 60_000 });
+
+/** The next trains (from /api/transit/next): departures at a station, or trips between two. */
+export interface NextTrains {
+  departures?: Departure[];
+  rides?: Ride[];
+  /** Trips between two stations: whether any train links them at all (direct trains only). */
+  direct?: boolean;
+  /** How far ahead it looked. */
+  days: number;
+  stale: string[];
+}
+
+const QUARTER = 15 * 60_000;
+
+/**
+ * The next `limit` trains, up to 14 days out, in one request (trains days apart, holidays skipped).
+ * Asks from the last quarter hour (so the answer caches) and drops what has left since.
+ */
+export function useNextTrains(q: { station?: string | null; from?: string | null; to?: string | null }, now: number | null, limit = 3) {
+  const after = now === null ? null : Math.floor(now / QUARTER) * QUARTER;
+  const url =
+    after === null
+      ? null
+      : q.station
+        ? `/api/transit/next?station=${encodeURIComponent(q.station)}&after=${after}&limit=${limit + 4}`
+        : q.from && q.to && q.from !== q.to
+          ? `/api/transit/next?from=${encodeURIComponent(q.from)}&to=${encodeURIComponent(q.to)}&after=${after}&limit=${limit + 4}`
+          : null;
+  const r = nextRemote.use(url);
+  const data = useMemo(() => {
+    if (!r.data || now === null) return r.data;
+    const keep = <T extends { dep: number }>(xs?: T[]) => xs?.filter((x) => x.dep >= now - 30_000).slice(0, limit);
+    return { ...r.data, departures: keep(r.data.departures), rides: keep(r.data.rides) };
+  }, [r.data, now, limit]);
+  return { ...r, data };
+}
 
 /** Today's date in Toronto (the schedule's zone), whatever the device's zone. */
 export const transitToday = (now: Date) => wallAt(now.getTime(), TRANSIT_ZONE).date;
@@ -163,6 +200,8 @@ export function useTransitSettings(tab: string) {
   return {
     home: own.home ?? null,
     view: own.view ?? "home",
+    /** Whether the user chose what the card shows first (else each kind of service picks). */
+    viewSet: own.view !== undefined,
     favorites,
     setHome: (home: string | null) => patch({ home: home ?? undefined }),
     setView: (view: TransitView) => patch({ view }),
@@ -242,7 +281,47 @@ export function minutesAway(ms: number, now: number) {
   return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
 }
 
+// ---------- local times (intercity: each station's own zone) ----------
+
+/** A station's zone: its own, else its agency's (from the network), else Toronto's. */
+export function stationZone(net: TransitNetwork, id: string | null | undefined): string {
+  const s = id ? net.stations.find((x) => x.id === id) : null;
+  if (s?.tz) return s.tz;
+  const agency = s?.stops[0]?.split(":")[0];
+  return (agency && net.agencies[agency]?.zone) || TRANSIT_ZONE;
+}
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+function format(zone: string, kind: "time" | "day" | "zone") {
+  const key = `${zone}|${kind}`;
+  let f = formats.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(
+      "en-CA",
+      kind === "time"
+        ? { timeZone: zone, hour: "numeric", minute: "2-digit" }
+        : kind === "day"
+          ? { timeZone: zone, weekday: "short", month: "short", day: "numeric" }
+          : { timeZone: zone, timeZoneName: "shortGeneric" },
+    );
+    formats.set(key, f);
+  }
+  return f;
+}
+
+/** "8:00 a.m." in that zone. */
+export const clockIn = (ms: number, zone: string) => format(zone, "time").format(ms);
+/** "Fri, Dec 19" in that zone. */
+export const dayIn = (ms: number, zone: string) => format(zone, "day").format(ms);
+/** "PT", "ET", "CT", "MT", "AT" (Saskatchewan: "CST"). */
+export const zoneAbbr = (ms: number, zone: string) => format(zone, "zone").formatToParts(ms).find((p) => p.type === "timeZoneName")?.value ?? "";
+/** The date in that zone ("2026-12-19"). */
+export const dateIn = (ms: number, zone: string) => wallAt(ms, zone).date;
+
 /** "32 min", "1 h 37 min" */
 export const duration = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`);
+
+/** Long trips in days: "3 d 22 h 5 min" (a day is 24 h of real time). */
+export const longDuration = (minutes: number) => (minutes < 1440 ? duration(minutes) : `${Math.floor(minutes / 1440)} d ${duration(minutes % 1440)}`.replace(/ 0 min$/, ""));
 
 export { TRANSIT_DISCLAIMER, TRANSIT_LEGEND } from "./transitServices";

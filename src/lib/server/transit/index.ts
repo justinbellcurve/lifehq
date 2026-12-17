@@ -1,5 +1,5 @@
 import "server-only";
-import { lineTree, type Departure, type Ride, type TripDetail } from "@/lib/transitModel";
+import { lineTree, wallAt, type Departure, type Ride, type TripDetail } from "@/lib/transitModel";
 import type { TransitNetwork, TransitNetworkLine, TransitNetworkStation } from "@/lib/transitTypes";
 import { gtfsSchedule } from "./gtfsSchedule";
 import { ttcCoverage, ttcCurrent } from "./ttc";
@@ -9,7 +9,10 @@ import type { TransitProvider } from "./types";
 const metrolinx = (stationId: string) => `metrolinx:${stationId}`;
 
 /** Every agency the widget shows. Add one here (and to the data build) to add it everywhere. */
-export const providers: TransitProvider[] = [gtfsSchedule("go", metrolinx), gtfsSchedule("up", metrolinx)];
+/** VIA Rail shares no stations with the others (its Toronto is its own stop). */
+const via = (stationId: string) => `via:${stationId}`;
+
+export const providers: TransitProvider[] = [gtfsSchedule("go", metrolinx), gtfsSchedule("up", metrolinx), gtfsSchedule("via", via)];
 const byId = new Map(providers.map((p) => [p.id, p]));
 export const providerById = (id: string) => byId.get(id) ?? null;
 
@@ -30,13 +33,13 @@ export async function network(today: string): Promise<TransitNetwork> {
     if (!ix) continue;
     const { data } = ix;
     const { generated, ...cover } = await p.coverage(today);
-    agencies[p.id] = { generated: generated ?? data.generated, ...cover };
+    agencies[p.id] = { generated: generated ?? data.generated, ...cover, zone: ix.zone };
     hubs[p.id] = data.hub === null ? null : p.stationGroup(data.hub);
     const linesAt = new Map<string, Set<string>>();
     for (const t of data.trips) for (const s of data.patterns[t.p]) (linesAt.get(s) ?? linesAt.set(s, new Set()).get(s)!).add(ns(p.id, t.l));
     for (const s of data.stations) {
       const id = p.stationGroup(s.id);
-      const st = stations.get(id) ?? { id, name: s.name, lat: s.lat, lon: s.lon, stops: [], lines: [] };
+      const st = stations.get(id) ?? { id, name: s.name, lat: s.lat, lon: s.lon, ...(s.tz && s.tz !== ix.zone && { tz: s.tz }), stops: [], lines: [] };
       st.stops.push(ns(p.id, s.id));
       st.lines.push(...(linesAt.get(s.id) ?? []));
       stations.set(id, st);
@@ -119,6 +122,31 @@ export async function trip(agency: string, key: string, service: string): Promis
     stops: d.stops.map((s) => ({ ...s, station: p.stationGroup(s.station) })),
     ...(d.continuesAt && { continuesAt: { ...d.continuesAt, station: p.stationGroup(d.continuesAt.station), line: ns(agency, d.continuesAt.line) } }),
   };
+}
+
+/**
+ * The next trains from a station (or from one station to another), up to `days` days out, in one
+ * request: for trains days apart. `direct` says whether any train links the two at all.
+ */
+export async function nextTrains(q: { station?: string; from?: string; to?: string; after: number; days: number; limit: number }) {
+  const today = wallAt(q.after).date;
+  if (q.station) {
+    const stops = await stopsOf(q.station, today);
+    if (!stops.length) return null;
+    const all = (await Promise.all(stops.map(({ provider, stop }) => provider.nextDepartures(stop, q.after, q.days, q.limit)))).flat();
+    return { departures: all.map(withIds).sort((a, b) => a.dep - b.dep).slice(0, q.limit), stale: [] as string[] };
+  }
+  const [a, b] = await Promise.all([stopsOf(q.from!, today), stopsOf(q.to!, today)]);
+  if (!a.length || !b.length) return null;
+  const all: Ride[] = [];
+  let direct = false;
+  for (const { provider, stop } of a) {
+    const to = b.find((x) => x.provider === provider);
+    if (!to) continue;
+    direct ||= await provider.direct(stop, to.stop, today);
+    all.push(...(await provider.nextRides(stop, to.stop, q.after, q.days, q.limit)).map(withIds));
+  }
+  return { rides: all.sort((x, y) => x.dep - y.dep).slice(0, q.limit), direct, stale: [] as string[] };
 }
 
 export async function rides(from: string, to: string, date: string): Promise<{ rides: Ride[]; stale: string[] } | null> {

@@ -1,5 +1,6 @@
 "use client";
 
+import { StationSearch } from "./StationSearch";
 import { scrollIntoPanel } from "@/components/SlidePanel";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
@@ -238,7 +239,9 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const viewId = useId();
-  const trips = tab.service.kind === "trips"; // favourite trips need a trip planner
+  const trips = tab.service.kind !== "frequency"; // favourite trips need a trip planner
+  // A long list (VIA Rail's hundreds of stations): found by typing a city instead of a dropdown.
+  const Pick = tab.service.kind === "intercity" ? StationSearch : StationSelect;
   const stations = net.stations;
   const name = (id: string) => stations.find((x) => x.id === id)?.name ?? "…";
   const views = [
@@ -246,19 +249,21 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
     { id: "nearest", label: "Nearest station (uses your location on this device only)" },
     ...(trips ? s.favorites.map((f) => ({ id: favId(f), label: `${name(f.from)} → ${name(f.to)}` })) : []),
   ];
+  // An intercity card leads with the first favourite trip until the user picks (ViaCard does the same).
+  const shownFirst = tab.service.kind === "intercity" && !s.viewSet ? (s.favorites[0] ? favId(s.favorites[0]) : null) : s.view;
   const H = titled ? "h5" : "h4";
   const body = (
     <>
       <section className="grid gap-2">
         <H className="font-display text-lg font-bold">Home station</H>
-        <StationSelect label={`Home station${titled ? ` (${tab.service.name})` : ""}`} hideLabel stations={stations} value={s.home} onChange={s.setHome} placeholder="Not set" />
+        <Pick label={`Home station${titled ? ` (${tab.service.name})` : ""}`} hideLabel stations={stations} value={s.home} onChange={s.setHome} placeholder="Not set" />
       </section>
 
       <fieldset className="grid gap-2">
         <legend className="mb-2 font-display text-lg font-bold">Card shows first</legend>
         {views.map((v) => (
           <label key={v.id} className="flex cursor-pointer items-start gap-3">
-            <input type="radio" name={viewId} className="mt-1 size-4 shrink-0 accent-accent" checked={s.view === v.id} onChange={() => s.setView(v.id)} />
+            <input type="radio" name={viewId} className="mt-1 size-4 shrink-0 accent-accent" checked={shownFirst === v.id} onChange={() => s.setView(v.id)} />
             <span>{v.label}</span>
           </label>
         ))}
@@ -284,7 +289,7 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
             <p className="text-sm text-muted">Save the trips you take most. The card shows their next departures, with a swap for the way back.</p>
           )}
           <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
-            <StationSelect label="From" stations={stations} value={from} onChange={setFrom} />
+            <Pick label="From" stations={stations} value={from} onChange={setFrom} />
             <button
               type="button"
               className="icon-btn mb-0.5"
@@ -296,7 +301,7 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
             >
               <SwapIcon className="rotate-90" />
             </button>
-            <StationSelect label="To" stations={stations} value={to} onChange={setTo} />
+            <Pick label="To" stations={stations} value={to} onChange={setTo} />
           </div>
           <button
             type="button"
