@@ -11,7 +11,7 @@ import { DataNotice, ExpressBadge, groupDepartures, LineDot, ScheduledLabel, Sta
 import { TransitSettings } from "./TransitSettings";
 import { TripStops, type TripRef } from "./TripStops";
 
-/** Trains: timetable, trip planner, lines. TTC: map, alerts. */
+/** GO Transit: timetable, trip planner, lines. TTC: map, alerts. */
 export type PanelMode = "timetable" | "planner" | "lines" | "map" | "alerts";
 export interface PanelStart {
   mode: PanelMode;

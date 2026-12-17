@@ -55,7 +55,7 @@ function cleanTab(raw: unknown): TabSettings {
 
 /**
  * Whatever is saved (v2, the old single set, or nothing) as v2. Nothing saved: no tabs. Old v1
- * settings (one set, before tabs) were the trains': they become the Trains tab. New services are
+ * settings (one set, before tabs) were the trains': they become the GO Transit tab (id "trains"). New services are
  * never added on their own. Unknown tabs are kept, not shown, so a service that comes back finds
  * its settings.
  */
@@ -77,7 +77,7 @@ export function migrateTransit(raw: unknown): TransitSettingsV2 {
     if (isObject(raw.byTab)) for (const [id, v] of Object.entries(raw.byTab)) byTab[id] = cleanTab(v);
     s = { v: 2, tabs, byTab };
   } else if (isObject(raw)) {
-    // v1: { home, view, favorites }, the trains' settings before tabs existed: keep them as the Trains tab.
+    // v1: { home, view, favorites }, the trains' settings before tabs existed: keep them as the GO Transit tab (id "trains").
     const legacy = cleanTab(raw);
     s = { v: 2, tabs: [{ id: LEGACY_SERVICE }], byTab: Object.keys(legacy).length ? { [LEGACY_SERVICE]: legacy } : {} };
   } else {
@@ -152,4 +152,27 @@ export function updateTab(s: TransitSettingsV2, id: string, patch: Partial<TabSe
   const next: TabSettings = { ...s.byTab[id], ...patch };
   for (const k of Object.keys(next) as (keyof TabSettings)[]) if (next[k] === undefined) delete next[k];
   return { ...s, byTab: { ...s.byTab, [id]: next } };
+}
+
+// ---------- regions (the Add transit list) ----------
+
+export interface Region {
+  country: string;
+  /** Province or state. */
+  area: string;
+}
+
+/** "Ontario, Canada" */
+export const regionName = (r: Region) => `${r.area}, ${r.country}`;
+
+/** Services under their region's heading, regions in the order they first appear (only regions with a service). */
+export function servicesByRegion<S extends { region: Region }>(services: readonly S[]): { region: string; services: S[] }[] {
+  const out: { region: string; services: S[] }[] = [];
+  for (const s of services) {
+    const name = regionName(s.region);
+    const group = out.find((g) => g.region === name);
+    if (group) group.services.push(s);
+    else out.push({ region: name, services: [s] });
+  }
+  return out;
 }

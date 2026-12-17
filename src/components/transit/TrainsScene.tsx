@@ -1,5 +1,5 @@
 /*
- * Behind the Transit card's Trains tab: a generic double-deck commuter train passing a lakeshore
+ * Behind the Transit card's GO Transit tab: a generic double-deck commuter train passing a lakeshore
  * skyline. Our own drawing, from theme tokens (a day scene in light, dusk with lit windows in dark).
  * Static and decorative; no agency logos, wordmarks or liveries (neutral silver, an amber stripe).
  * The sky is the whole card; the skyline and train sit in a band along the bottom, with the lake under

@@ -59,7 +59,7 @@ function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
   const ids = order ?? t.tabs.map((x) => x.id);
   const byId = new Map(t.tabs.map((x) => [x.id, x]));
   const rows = ids.map((id) => byId.get(id)).filter((x): x is ShownTab => !!x);
-  const label = (id: UniqueIdentifier) => byId.get(String(id))?.label ?? "Tab";
+  const label = (id: UniqueIdentifier) => byId.get(String(id))?.title ?? "Tab";
   const announcements: Announcements = {
     onDragStart: ({ active }) => `Picked up ${label(active.id)}. Use the arrow keys to move it, Space to drop, Escape to cancel.`,
     onDragOver: ({ active, over }) => (over ? `${label(active.id)} is now at position ${ids.indexOf(String(over.id)) + 1} of ${ids.length}.` : undefined),
@@ -99,7 +99,7 @@ function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <ol className="grid gap-1" aria-label="Transit tabs">
               {rows.map((tab) => (
-                <SortableTab key={tab.id} id={tab.id} label={tab.label}>
+                <SortableTab key={tab.id} id={tab.id} label={tab.title}>
                   {editing === tab.id ? (
                     <form
                       className="flex min-w-0 flex-1 items-center gap-2"
@@ -109,7 +109,7 @@ function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
                       }}
                     >
                       <label className="sr-only" htmlFor={`tab-name-${tab.id}`}>
-                        Name for {tab.label}
+                        Tab name for {tab.service.name}
                       </label>
                       <input
                         id={`tab-name-${tab.id}`}
@@ -132,16 +132,17 @@ function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
                     </form>
                   ) : (
                     <>
+                      {/* The operator's name, with the user's tab name beside it. */}
                       <span className="min-w-0 flex-1 truncate font-medium">
-                        {tab.label}
-                        {tab.label !== tab.service.label && <span className="text-sm font-normal text-muted"> · {tab.service.label}</span>}
+                        {tab.service.name}
+                        {tab.custom && <span className="text-sm font-normal text-muted"> · {tab.label}</span>}
                       </span>
                       <button
                         type="button"
                         className="icon-btn"
-                        aria-label={`Rename ${tab.label}`}
+                        aria-label={`Rename ${tab.title} tab`}
                         onClick={() => {
-                          setDraft(tab.label === tab.service.label ? "" : tab.label);
+                          setDraft(tab.custom ? tab.label : "");
                           setEditing(tab.id);
                         }}
                       >
@@ -150,9 +151,9 @@ function TabsSection({ t }: { t: ReturnType<typeof useTransitTabs> }) {
                       <button
                         type="button"
                         className="icon-btn"
-                        aria-label={`Remove ${tab.label}`}
+                        aria-label={`Remove ${tab.title}`}
                         onClick={() => {
-                          setUndo({ label: tab.label, snapshot: t.snapshot() });
+                          setUndo({ label: tab.title, snapshot: t.snapshot() });
                           t.remove(tab.id);
                         }}
                       >
@@ -241,7 +242,7 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
     <>
       <section className="grid gap-2">
         <H className="font-display text-lg font-bold">Home station</H>
-        <StationSelect label={`Home station${titled ? ` (${tab.label})` : ""}`} hideLabel stations={stations} value={s.home} onChange={s.setHome} placeholder="Not set" />
+        <StationSelect label={`Home station${titled ? ` (${tab.service.name})` : ""}`} hideLabel stations={stations} value={s.home} onChange={s.setHome} placeholder="Not set" />
       </section>
 
       <fieldset className="grid gap-2">
@@ -258,7 +259,7 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
         <section className="grid gap-3">
           <H className="font-display text-lg font-bold">Favourite trips</H>
           {s.favorites.length ? (
-            <ul className="grid gap-1" aria-label={`Favourite trips${titled ? ` (${tab.label})` : ""}`}>
+            <ul className="grid gap-1" aria-label={`Favourite trips${titled ? ` (${tab.service.name})` : ""}`}>
               {s.favorites.map((f) => (
                 <li key={favId(f)} className="flex min-h-11 items-center gap-2 rounded-xl bg-sunk py-1 pr-1 pl-3">
                   <span className="min-w-0 flex-1 font-medium">
@@ -308,8 +309,11 @@ function TabSection({ tab, net, titled }: { tab: ShownTab; net: TransitNetwork; 
   );
   if (!titled) return <div className="grid gap-6">{body}</div>;
   return (
-    <section className="grid gap-6 border-t border-line pt-6" aria-label={`${tab.label} settings`}>
-      <h4 className="font-display text-xl font-bold">{tab.label}</h4>
+    <section className="grid gap-6 border-t border-line pt-6" aria-label={`${tab.service.name} settings`}>
+      <h4 className="font-display text-xl font-bold">
+        {tab.service.name}
+        {tab.custom && <span className="text-base font-normal text-muted"> · {tab.label}</span>}
+      </h4>
       {body}
     </section>
   );

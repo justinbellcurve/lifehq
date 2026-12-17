@@ -113,7 +113,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   and the subscribed feed `/api/sports/calendar/[league]/[provider]/[team].ics`: the only sports route without
   sign-in (calendar apps can't send the token), so it serves public schedule data only and checks the team
   against the provider's cached team list first. Google/Outlook links need https (disabled on localhost).
-- Transit (title "Transit", no agency branding): data from the official GTFS feeds, built by
+- Transit (title "Transit"; services named after their operator in plain text, no logos or wordmarks): data from the official GTFS feeds, built by
   `scripts/build-transit.mjs` (GO/UP: rail only; each distinct trip once with its dates; through trains linked; express
   stops marked. TTC: see below) and published daily by `.github/workflows/transit-data.yml` to the `transit-data` branch
   (one commit, force-pushed; main never changes; `vercel.json` on main and on that branch keeps it from deploying). Each
@@ -127,17 +127,20 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   through train is two trips with the same service + block, second leaving Union within 15 min, only when the line
   changes), `skippedStops` (express = skips a stop another trip makes between the same two consecutive stops),
   `ridesFor` (only trains stopping at both, through trains included), `onWallDate` (yesterday's after-midnight trains),
-  `cleanName` (drops "GO"/"UP": the agreement bars Metrolinx trademarks with the data). Server: one `TransitProvider`
+  `cleanName` (station and destination names drop "GO"/"UP"; only the service's own name says GO Transit). Server: one `TransitProvider`
   per agency (`src/lib/server/transit/`, `gtfsSchedule` reads `TRANSIT_DATA_URL`, else this repo's `transit-data` branch
   via Vercel's system env vars, else a local `.transit-data/` build), merged in `index.ts`: IDs namespaced by agency
   ("go:UN"), shared stations merged ("metrolinx:UN"). Routes `/api/transit/{network,departures,trip,between}` (signed in).
-  Tabs: one per service, registered in `src/lib/transitServices.ts` (`id` = tab ID, default `label`, one-line
-  `description`, `Icon`, `agencies`, `Scene`); a new service (MiWay, VIA Rail…) is one entry there plus its providers
-  and data. Only services that work, no placeholders. A new widget has no tabs: "No transit yet" + "Add transit" (a list
-  of every service; several can be added at once); tabs keep the order added and a new service never appears until the
+  Tabs: one per service, registered in `src/lib/transitServices.ts` (`id` = tab ID, never changed: GO Transit's is
+  "trains"; `name` = the operator, never a generic word like "Trains" (more regions and countries are coming), shown in
+  settings and Add transit; `label` = the short default tab label ("GO"); one-line `description`; `region` { country,
+  area }; `Icon`, `agencies`, `Scene`); a new service (MiWay, VIA Rail…) is one entry there plus its providers and data.
+  Only services that work, no placeholders. A new widget has no tabs: "No transit yet" + "Add transit" (every service,
+  under its region's heading, e.g. "Ontario, Canada", `servicesByRegion`; only regions with a service; several can be
+  added at once); a rename changes only that tab's label (settings show "GO Transit · <name>"); tabs keep the order added and a new service never appears until the
   user adds it. Settings (synced `transit` key, pure logic in `src/lib/transitTabs.ts`, tested): `{ v: 2, tabs: [{ id,
   label?, hidden? }], byTab: { [id]: { home, view, favorites } } }`; saved v1 `{ home, view, favorites }` becomes the
-  Trains tab (added explicitly) until the first edit. Removing a tab (even the last, back to the empty state) only hides
+  GO Transit tab (id "trains", added explicitly) until the first edit. Removing a tab (even the last, back to the empty state) only hides
   it: byTab and label are kept, so adding it back restores them. Settings: drag to reorder (dnd-kit sortable, handle
   only so the panel scrolls on touch, keyboard Space/arrows, announcements inside the panel), rename, remove with Undo,
   Add transit. The last tab used is per device in `lifehq-transit-tab` (not `lifehq:`, which sync uploads); the first
@@ -152,7 +155,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   out-of-date data says so. Panel (`src/widgets/transit/`, held by the card so it stays open while tabs change; opened
   for the service of the tab it came from): timetable, trip
   planner, our own line diagram, train stops, settings (Transit tabs, then each tab's own).
-  Each service has a `kind` and its own `notice`, shown only with that service: Trains ("trips") has the Access and Use
+  Each service has a `kind` and its own `notice`, shown only with that service: GO Transit ("trips") has the Access and Use
   Agreement's legend and disclaimer (`TRANSIT_LEGEND`/`TRANSIT_DISCLAIMER`, verbatim); no GO/UP/Metrolinx logos or map
   artwork. Never put personal stations in code, tests or docs.
   TTC tab (`kind: "frequency"`, subway + LRT; buses/streetcars later): the build streams stop_times (`unzip -p` +

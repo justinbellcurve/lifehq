@@ -114,7 +114,7 @@ export type TransitView = string;
 export const favId = (f: FavoriteTrip) => `${f.from}>${f.to}`;
 const KEY = "transit";
 
-/** The saved settings, read as v2 (old single-set settings become the Trains tab until the first edit). */
+/** The saved settings, read as v2 (old single-set settings become the GO Transit tab, id "trains", until the first edit). */
 function useTransitStore() {
   const [stored, setStored] = useStored<unknown>(KEY);
   const settings = useMemo(() => migrateTransit(stored), [stored]);
@@ -123,7 +123,12 @@ function useTransitStore() {
 
 export interface ShownTab {
   id: string;
+  /** On the card's tab bar: the user's name for it, else the service's short label ("GO"). */
   label: string;
+  /** Whether the user renamed it. */
+  custom: boolean;
+  /** In settings: the operator's name, with a custom name beside it ("GO Transit (Commute)"). */
+  title: string;
   service: TransitService;
 }
 
@@ -132,7 +137,7 @@ export function useTransitTabs() {
   const { settings, save } = useTransitStore();
   const tabs: ShownTab[] = visibleTabs(settings, TRANSIT_SERVICE_IDS).map((t) => {
     const service = serviceById(t.id)!;
-    return { id: t.id, label: t.label ?? service.label, service };
+    return { id: t.id, label: t.label ?? service.label, custom: !!t.label, title: t.label ? `${service.name} (${t.label})` : service.name, service };
   });
   return {
     tabs,

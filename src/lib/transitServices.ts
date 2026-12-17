@@ -2,19 +2,26 @@ import type { ComponentType } from "react";
 import { SubwayIcon, TrainIcon, type Icon } from "@/components/icons";
 import { SubwayScene } from "@/components/transit/SubwayScene";
 import { TrainsScene } from "@/components/transit/TrainsScene";
+import type { Region } from "./transitTabs";
 
 /*
  * Transit services: each can be one tab of the Transit card, once the user adds it ("Add transit"
- * lists them all). Adding a service (MiWay, VIA Rail…) = one entry here, plus its agencies'
- * providers on the server and in the data build. Only services that work belong here.
+ * lists them all, grouped by region). Each is named after its operator, in plain text (never a generic
+ * word like "Trains": more regions and countries are coming; no logos or wordmarks). Adding a service
+ * (MiWay, VIA Rail…) = one entry here, plus its agencies' providers on the server and in the data
+ * build. Only services that work belong here.
  */
 export interface TransitService {
-  /** Also the tab's ID in the synced settings: never change it. */
+  /** Also the tab's ID in the synced settings: never change it (GO Transit's is "trains", from before names). */
   id: string;
-  /** Default tab label (the user can rename their tab). */
+  /** The operator's name, in settings and the Add transit list ("GO Transit"). */
+  name: string;
+  /** Short default tab label ("GO"); the user can rename their tab. */
   label: string;
   /** One line for the Add transit list. */
   description: string;
+  /** Where it runs: the Add transit list groups services under "Ontario, Canada". */
+  region: Region;
   Icon: Icon;
   /** The agencies behind it (server provider IDs). */
   agencies: readonly string[];
@@ -36,11 +43,15 @@ export const TRANSIT_DISCLAIMER =
   "The Data is provided on an “as is” and “as available” basis. You acknowledge that the Data provided may not be cleansed, completed or reconciled to ensure its accuracy and that any use, reproduction or redistribution of the Data shall be at your own risk. Metrolinx makes no representations or warranties of any kind, express or implied, with respect to the Data and hereby disclaims all warranties, express or implied, including but not limited to implied warranties of merchantability, fitness for a particular purpose, accuracy and non-infringement.";
 
 
+const ONTARIO: Region = { country: "Canada", area: "Ontario" };
+
 export const TRANSIT_SERVICES: readonly TransitService[] = [
   {
     id: "trains",
-    label: "Trains",
-    description: "Regional rail and the airport train: scheduled departures and trip planning.",
+    name: "GO Transit",
+    label: "GO",
+    description: "GO trains and UP Express",
+    region: ONTARIO,
     Icon: TrainIcon,
     agencies: ["go", "up"],
     Scene: TrainsScene,
@@ -49,8 +60,10 @@ export const TRANSIT_SERVICES: readonly TransitService[] = [
   },
   {
     id: "ttc",
+    name: "TTC",
     label: "TTC",
     description: "Subway and LRT lines: how often trains run, live arrivals and service alerts.",
+    region: ONTARIO,
     Icon: SubwayIcon,
     agencies: ["ttc"],
     Scene: SubwayScene,
@@ -64,3 +77,4 @@ export const TRANSIT_SERVICES: readonly TransitService[] = [
 
 export const TRANSIT_SERVICE_IDS = TRANSIT_SERVICES.map((s) => s.id);
 export const serviceById = (id: string | null) => TRANSIT_SERVICES.find((s) => s.id === id) ?? null;
+

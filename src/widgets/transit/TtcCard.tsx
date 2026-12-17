@@ -9,7 +9,7 @@ import { LineStatus, StationTrains } from "./ttcParts";
 
 /**
  * The TTC tab's card: a status row per line (from the live alerts), then the home or nearest
- * station's trains in each direction. No trip planner here (that's the Trains tab's); the panel has
+ * station's trains in each direction. No trip planner here (that's GO Transit's); the panel has
  * the map and every alert.
  */
 export function TtcCard({

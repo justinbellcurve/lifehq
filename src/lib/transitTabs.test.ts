@@ -1,7 +1,7 @@
 // Transit tabs, on made-up services and stations. Run: npm test
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addableTabs, addTab, currentTab, migrateTransit, moveTab, removeTab, renameTab, reorderTabs, updateTab, visibleTabs } from "./transitTabs.ts";
+import { addableTabs, addTab, currentTab, migrateTransit, moveTab, removeTab, renameTab, reorderTabs, servicesByRegion, updateTab, visibleTabs } from "./transitTabs.ts";
 
 const SERVICES = ["trains", "buses"]; // "buses" is a fake second service
 const mig = (raw: unknown) => migrateTransit(raw);
@@ -91,5 +91,15 @@ describe("tab changes", () => {
     assert.equal(currentTab(base, SERVICES, "buses"), "buses");
     assert.equal(currentTab(base, SERVICES, "nope"), "trains");
     assert.equal(currentTab(removeTab(base, "buses", SERVICES), SERVICES, "buses"), "trains");
+  });
+});
+
+describe("Add transit regions", () => {
+  it("groups services under their region, in registry order, only regions with a service", () => {
+    const on = { country: "Canada", area: "Ontario" };
+    const qc = { country: "Canada", area: "Quebec" };
+    const g = servicesByRegion([{ id: "a", region: on }, { id: "b", region: qc }, { id: "c", region: on }]);
+    assert.deepEqual(g.map((x) => [x.region, x.services.map((s) => s.id)]), [["Ontario, Canada", ["a", "c"]], ["Quebec, Canada", ["b"]]]);
+    assert.deepEqual(servicesByRegion([]), []);
   });
 });
