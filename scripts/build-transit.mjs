@@ -22,7 +22,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { checkFeed, cleanName, gtfsMinutes, linkThroughTrips, pruneSchedules, scheduleCoverage, skippedStops, wallAt } from "../src/lib/transitModel.ts";
+import { checkFeed, cleanName, gtfsMinutes, instantOf, linkThroughTrips, pruneSchedules, scheduleCoverage, skippedStops, wallAt, zoneOffsetsFor } from "../src/lib/transitModel.ts";
 import { platformService, stationSlug, towardFromHeadsign, ttcStationName } from "../src/lib/ttcModel.ts";
 
 const FEEDS = [
@@ -34,7 +34,8 @@ const FEEDS = [
   // ends at Niagara Falls, Ontario (Amtrak runs it on to New York). Stations are keyed by stop code
   // ("TRTO"), lines by route (every route's short name is "VIA Rail"), trains by their number; each
   // stop keeps its zone and its boarding / getting-off / on-request flags. The calendars run years
-  // past the feed's end date, so dates stop there.
+  // past the feed's end date, so dates stop there. Its ticketing IDs (GTFS ticketing deep links) are
+  // kept as published, for the Book links.
   {
     agency: "via",
     kind: "trips",
@@ -47,11 +48,14 @@ const FEEDS = [
     rawNames: true,
     endAtFeedEnd: true,
     border: { stop: "NIAG", zone: "America/Toronto" },
+    ticketing: true,
   },
 ];
 const TORONTO_ATTRIBUTION = "Contains information licensed under the Open Government Licence – Toronto.";
 const CANADA_ATTRIBUTION = "Contains information licensed under the Open Government Licence – Canada.";
 const RAIL = 2;
+/** The oldest tz database the zone offsets may come from: the one checked against VIA's published times. */
+const MIN_TZDATA = "2026e";
 
 const LEGEND =
   "Data used in this product or service is provided with the permission of Metrolinx. Metrolinx makes no representations or warranties of any kind, express or implied, with respect to the Data and assumes no responsibility for the accuracy or currency of the data used in this product or service.";
@@ -147,6 +151,8 @@ function build(feed, zip) {
   const idOf = new Map(allStops.map((s) => [s.stop_id, feed.stationIds === "code" && s.stop_code ? s.stop_code : s.stop_id]));
   const stopTz = new Map(allStops.map((s) => [idOf.get(s.stop_id), s.stop_timezone || zone]));
   if (feed.border) stopTz.set(feed.border.stop, feed.border.zone);
+  // Ticketing (GTFS ticketing deep links), as published: never guessed from numbers or stop codes.
+  const ticketing = feed.ticketing ? ticketingOf(zip, idOf) : null;
   const lines = [...new Map(routes.map((r) => [lineOf.get(r.route_id), r])).values()].map((r) => {
     const id = lineOf.get(r.route_id);
     return {
@@ -198,13 +204,14 @@ function build(feed, zip) {
     const dep = st.map((s) => gtfsMinutes(s.departure_time || s.arrival_time));
     const arr = st.map((s) => gtfsMinutes(s.arrival_time || s.departure_time));
     const flags = feed.flags ? st.map(flagsOf) : [];
-    const sig = JSON.stringify([lineOf.get(t.route_id), t.trip_headsign, t.direction_id, stops, dep, arr, flags]);
+    const ticket = ticketing ? t.ticketing_trip_id || null : null;
+    const sig = JSON.stringify([lineOf.get(t.route_id), t.trip_headsign, t.direction_id, stops, dep, arr, flags, ticket]);
     let d = distinct.get(sig);
     if (!d) {
       // A train cut at the border ends (or starts) there: it's headed for the last stop kept.
       const head = st.cut ? (allStops.find((s) => idOf.get(s.stop_id) === stops.at(-1))?.stop_name ?? "") : t.trip_headsign || "";
       const number = feed.numbers === "short" && t.trip_short_name ? t.trip_short_name.split("-")[0] : t.trip_id.split("-").at(-1);
-      d = { line: lineOf.get(t.route_id), dir: Number(t.direction_id) || 0, head: name(head), stops, dep, arr, flags, dates: new Set(), number };
+      d = { line: lineOf.get(t.route_id), dir: Number(t.direction_id) || 0, head: name(head), stops, dep, arr, flags, dates: new Set(), number, ticket };
       distinct.set(sig, d);
     }
     for (const date of dates) d.dates.add(date);
@@ -260,15 +267,25 @@ function build(feed, zip) {
     .map((s) => {
       const id = idOf.get(s.stop_id);
       const tz = stopTz.get(id);
-      return { id, name: name(s.stop_name), lat: Number(s.stop_lat), lon: Number(s.stop_lon), ...(tz !== zone && { tz }) };
+      const tk = ticketing?.stops.get(id);
+      return { id, name: name(s.stop_name), lat: Number(s.stop_lat), lon: Number(s.stop_lon), ...(tz !== zone && { tz }), ...(tk && { tk }) };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  // Stations in several zones: ship each zone's offsets over these dates (see ZoneOffsets), so no
+  // device's own tz database can move the times. From the build's database, recorded as `tzdata`.
+  const zones = new Set([zone, ...stations.map((s) => s.tz).filter(Boolean)]);
+  const DAY = 86_400_000;
+  const longest = Math.max(...list.map((d) => Math.max(d.dep.at(-1), d.arr.at(-1))));
+  const offsets = zones.size > 1 && allDates.length ? zoneOffsetsFor(zones, instantOf(allDates[0], 0, zone) - 2 * DAY, instantOf(allDates.at(-1), 0, zone) + (Math.ceil(longest / 1440) + 2) * DAY) : null;
 
   return {
     v: 1,
     agency: feed.agency,
     generated: new Date().toISOString(),
     ...(zone !== "America/Toronto" && { zone }),
+    ...(offsets && { offsets, tzdata: process.versions.tz }),
+    ...(ticketing?.web && { book: ticketing.web }),
     dates: allDates,
     hub: feed.hub ?? null,
     lines: lines.filter((l) => list.some((d) => d.line === l.id)),
@@ -285,9 +302,18 @@ function build(feed, zip) {
       s: [...d.dates].map((x) => dateIdx.get(x)).sort((x, y) => x - y),
       ...(skipped[d.pattern].length && { x: skipped[d.pattern] }),
       ...(d.flags.some(Boolean) && { f: d.flags }),
+      ...(d.ticket && { b: d.ticket }),
     })),
     links: [...links].filter(([, s]) => s.size).map(([k, s]) => [...k.split(">").map(Number), [...s].sort((x, y) => x - y)]),
   };
+}
+
+/** The agency's ticketing deep link (web_url) and each station's ticketing ID, as the feed gives them. */
+function ticketingOf(zip, idOf) {
+  const agency = readFeed(zip, "agency.txt")[0] ?? {};
+  const link = readFeed(zip, "ticketing_deep_links.txt", false).find((l) => l.ticketing_deep_link_id === agency.ticketing_deep_link_id);
+  const stops = new Map(readFeed(zip, "ticketing_identifiers.txt", false).filter((r) => r.ticketing_stop_id).map((r) => [idOf.get(r.stop_id) ?? r.stop_id, r.ticketing_stop_id]));
+  return { web: link?.web_url || null, stops };
 }
 
 // ---------- TTC: rapid transit frequencies ----------
@@ -472,6 +498,9 @@ for (const feed of FEEDS) {
     const data = feed.kind === "frequency" ? await buildTtc(feed, zip) : build(feed, zip);
     const trips = feed.kind === "frequency" ? Object.keys(data.service).length : data.trips.length;
     const check = checkFeed({ agency: feed.agency, dates: data.dates, lines: linesOf(data), trips, stations: stationList(data) }, TODAY, prevLines);
+    // Shipped zone offsets are only as good as this machine's tz database: an older one would move
+    // every western train by an hour, so the last good copy is kept instead.
+    if (data.offsets && !(data.tzdata >= MIN_TZDATA)) check.errors.push(`zone offsets need tzdata ${MIN_TZDATA} or later; this machine has ${data.tzdata ?? "none"}`);
     report.errors = check.errors;
     report.warnings = check.warnings;
     if (check.errors.length) throw new Error(check.errors.join("; "));

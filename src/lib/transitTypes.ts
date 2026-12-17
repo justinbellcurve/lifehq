@@ -1,4 +1,5 @@
 /* Shapes the /api/transit routes return (shared by the server and the client). */
+import type { ZoneOffsets } from "./transitModel";
 import type { LineAlert, PlatformService } from "./ttcModel";
 
 export interface TransitNetworkStation {
@@ -35,7 +36,20 @@ export interface TransitNetwork {
   /** Each agency's hub station, if it has one. */
   hubs: Record<string, string | null>;
   /** Each agency's schedule: when it was built and the dates it covers. */
-  agencies: Record<string, { generated: string; covers: boolean; first: string | null; last: string | null; daysLeft: number; starts: string | null; zone?: string }>;
+  agencies: Record<
+    string,
+    {
+      generated: string;
+      covers: boolean;
+      first: string | null;
+      last: string | null;
+      daysLeft: number;
+      starts: string | null;
+      zone?: string;
+      /** Its zones' UTC offsets, which win over the device's own tz database (see ZoneOffsets). */
+      offsets?: ZoneOffsets;
+    }
+  >;
   lines: TransitNetworkLine[];
   stations: TransitNetworkStation[];
 }

@@ -37,6 +37,8 @@ export interface TransitService {
   kind: "trips" | "frequency" | "intercity";
   /** What its data is and the attribution its licence requires, shown with this service only. */
   notice: readonly string[];
+  /** The operator's own website: the card links to it, and Book falls back to it when the feed lacks an ID. */
+  site?: string;
 }
 
 /** The Access and Use Agreement's required legend (Section 3) and disclaimer (Section 5), verbatim. */
@@ -64,6 +66,7 @@ export const TRANSIT_SERVICES: readonly TransitService[] = [
       "Times are scheduled, from the published timetable, in each station’s local time. They don’t show delays or cancellations.",
       "Contains information licensed under the Open Government Licence – Canada.",
     ],
+    site: "https://www.viarail.ca/en",
   },
   {
     id: "trains",

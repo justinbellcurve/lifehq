@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { CloseIcon } from "@/components/icons";
 import { searchStations } from "@/lib/transitModel";
 import type { TransitNetworkStation } from "@/lib/transitTypes";
@@ -17,6 +17,7 @@ export function StationSearch({
   onChange,
   hideLabel = false,
   placeholder = "Type a city",
+  focusKey = 0,
 }: {
   label: string;
   stations: TransitNetworkStation[];
@@ -24,6 +25,8 @@ export function StationSearch({
   onChange: (id: string | null) => void;
   hideLabel?: boolean;
   placeholder?: string;
+  /** Moves focus here whenever it changes to a number above 0 (e.g. after Clear). */
+  focusKey?: number;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -31,6 +34,9 @@ export function StationSearch({
   const [text, setText] = useState<string | null>(null); // null: show the chosen station's name
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusKey > 0) input.current?.focus();
+  }, [focusKey]);
   const query = text ?? "";
   const matches = text === null ? [] : searchStations(stations, query, 8);
   const open = matches.length > 0;

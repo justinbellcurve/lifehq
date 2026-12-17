@@ -18,7 +18,8 @@ export interface PanelStart {
   station?: string | null;
   from?: string | null;
   to?: string | null;
-  trip?: { ref: TripRef; highlight: string[] } | null;
+  /** A train to open on: `ride` when it came from a trip between two stations (its Book link). */
+  trip?: { ref: TripRef; highlight: string[]; ride?: Ride } | null;
   settings?: boolean;
 }
 

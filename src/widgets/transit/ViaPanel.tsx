@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode, type RefObject } from "react";
-import { StarIcon, SwapIcon } from "@/components/icons";
+import { CloseIcon, StarIcon, SwapIcon } from "@/components/icons";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import { dayIn, serviceById, stationZone, useDepartures, useNextTrains, useRides, useTransitSettings } from "@/lib/transit";
 import { instantOf, type Departure, type Ride } from "@/lib/transitModel";
@@ -45,7 +45,7 @@ export function ViaPanel({
   const [from, setFrom] = useState<string | null>(start.from ?? settings.home);
   const [to, setTo] = useState<string | null>(start.to ?? null);
   const [date, setDate] = useState<string | null>(null); // null: the next trains
-  const [trip, setTrip] = useState<{ ref: TripRef; highlight: string[] } | null>(start.trip ?? null);
+  const [trip, setTrip] = useState<{ ref: TripRef; highlight: string[]; ride?: Ride } | null>(start.trip ?? null);
   const [showSettings, setShowSettings] = useState(!!start.settings);
   const agency = net.agencies[Object.keys(net.agencies)[0]];
   const firstDate = agency?.covers ? null : agency?.starts; // the schedule starts later
@@ -62,6 +62,8 @@ export function ViaPanel({
           trip={trip.ref}
           net={net}
           highlight={trip.highlight}
+          ride={trip.ride}
+          now={now}
           onStation={(id) => {
             setStation(id);
             setTrip(null);
@@ -138,7 +140,7 @@ export function ViaPanel({
             onTo={setTo}
             date={date}
             dateField={dateField}
-            onRide={(r) => setTrip({ ref: { agency: r.agency, trip: r.trip, service: r.service }, highlight: [from, to].filter((x): x is string => !!x) })}
+            onRide={(r) => setTrip({ ref: { agency: r.agency, trip: r.trip, service: r.service }, highlight: [from, to].filter((x): x is string => !!x), ride: r })}
           />
         ) : (
           <Timetable
@@ -196,25 +198,42 @@ function Planner({
   const direct = useNextTrains({ from: date ? from : null, to: date ? to : null }, date ? now : null, 1).data?.direct ?? next.data?.direct;
   const r = date ? onDate : next;
   const rides = (date ? onDate.data?.rides : next.data?.rides) ?? [];
+  const [focusFrom, setFocusFrom] = useState(0);
 
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-[1fr_auto] items-end gap-2 @container">
         <div className="grid gap-2">
-          <StationSearch label="From" stations={net.stations} value={from} onChange={onFrom} />
+          <StationSearch label="From" stations={net.stations} value={from} onChange={onFrom} focusKey={focusFrom} />
           <StationSearch label="To" stations={net.stations} value={to} onChange={onTo} />
         </div>
-        <button
-          type="button"
-          className="icon-btn mb-6"
-          aria-label="Swap From and To"
-          onClick={() => {
-            onFrom(to);
-            onTo(from);
-          }}
-        >
-          <SwapIcon />
-        </button>
+        <div className="mb-6 grid gap-1">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Swap From and To"
+            onClick={() => {
+              onFrom(to);
+              onTo(from);
+            }}
+          >
+            <SwapIcon />
+          </button>
+          {(from || to) && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Clear From and To"
+              onClick={() => {
+                onFrom(null);
+                onTo(null);
+                setFocusFrom((n) => n + 1);
+              }}
+            >
+              <CloseIcon />
+            </button>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         {dateField}
@@ -244,7 +263,7 @@ function Planner({
           <ul className="-mx-2 grid">
             {rides.map((x) => (
               <li key={x.id}>
-                <RideRow ride={x} net={net} from={from} to={to} now={now} onOpen={() => onRide(x)} />
+                <RideRow ride={x} net={net} from={from} to={to} now={now} book onOpen={() => onRide(x)} />
               </li>
             ))}
           </ul>

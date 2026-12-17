@@ -1,7 +1,9 @@
 "use client";
 
+import { ExternalIcon } from "@/components/icons";
 import { clockIn, dateIn, dayIn, longDuration, stationZone, useTrip, zoneAbbr } from "@/lib/transit";
 import { differentClocks, extraDays, plusDays, type Departure, type Ride } from "@/lib/transitModel";
+import { TRANSIT_SERVICES } from "@/lib/transitServices";
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { ScheduledLabel } from "./parts";
 import type { TripRef } from "./TripStops";
@@ -35,14 +37,46 @@ export function RideTimes({ ride, net, from, to }: { ride: Ride; net: TransitNet
   );
 }
 
-/** One trip between two stations: train number, its date when not today, times and duration. */
-export function RideRow({ ride, net, from, to, now, onOpen }: { ride: Ride; net: TransitNetwork; from: string; to: string; now: number; onOpen?: (el: HTMLElement) => void }) {
+/** The operator of an agency's trains (its name and website), from the service registry. */
+const operatorOf = (agency: string) => TRANSIT_SERVICES.find((s) => s.agencies.includes(agency));
+
+/**
+ * Book one train on the operator's site, in a new tab: its ticket search for this train and these two
+ * stations, or the site's home page when the feed lacks an ID. Gone once the train has left. Never
+ * prices or availability: those stay on the operator's site.
+ */
+export function BookLink({ ride, net, from, to, now, wide = false }: { ride: Ride; net: TransitNetwork; from: string; to: string; now: number; wide?: boolean }) {
+  const op = operatorOf(ride.agency);
+  const href = ride.book ?? op?.site;
+  if (!href || now >= ride.dep) return null;
+  const name = (id: string) => net.stations.find((s) => s.id === id)?.name ?? id;
+  const label = `Book train ${ride.trip}, ${name(from)} to ${name(to)}, on ${op?.name ?? "the operator's site"} (opens in a new tab)`;
+  return wide ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="btn btn-primary inline-flex items-center gap-1.5 justify-self-start font-medium">
+      Book on {op?.name} <ExternalIcon width={16} height={16} aria-hidden="true" />
+    </a>
+  ) : (
+    // A pill the height of the row's first line, in a bigger tap area (negative margin: the row doesn't grow).
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="group -m-2 inline-flex rounded-full p-2 focus-visible:outline-none">
+      <span className="inline-flex h-6 items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-xs font-semibold group-hover:border-ink/40 group-focus-visible:outline-2 group-focus-visible:outline-accent">
+        Book <ExternalIcon width={13} height={13} aria-hidden="true" />
+      </span>
+    </a>
+  );
+}
+
+/**
+ * One trip between two stations: train number and its date when not today, times and duration. Tapping
+ * it opens the train's stops; Book (when `book`) sits beside it, never inside the button.
+ */
+export function RideRow({ ride, net, from, to, now, onOpen, book = false }: { ride: Ride; net: TransitNetwork; from: string; to: string; now: number; onOpen?: (el: HTMLElement) => void; book?: boolean }) {
   const day = dayUnlessToday(ride.dep, stationZone(net, from), now);
+  const link = book ? <BookLink ride={ride} net={net} from={from} to={to} now={now} /> : null;
   const body = (
     <>
-      <span className="flex w-full items-baseline justify-between gap-2 text-sm">
+      <span className={`flex min-h-6 items-center text-sm ${link ? "pr-20" : ""}`}>
         <span className="font-medium">Train {ride.trip}</span>
-        {day && <span className="text-muted">{day}</span>}
+        {day && <span className="whitespace-pre text-muted"> · {day}</span>}
       </span>
       <span className="flex w-full flex-wrap items-baseline justify-between gap-x-3">
         <RideTimes ride={ride} net={net} from={from} to={to} />
@@ -51,12 +85,17 @@ export function RideRow({ ride, net, from, to, now, onOpen }: { ride: Ride; net:
     </>
   );
   const cls = "grid w-full gap-0.5 rounded-lg px-2 py-2 text-left";
-  return onOpen ? (
-    <button type="button" className={`${cls} cursor-pointer hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent`} onClick={(e) => onOpen(e.currentTarget)}>
-      {body}
-    </button>
-  ) : (
-    <div className={cls}>{body}</div>
+  return (
+    <div className="relative">
+      {onOpen ? (
+        <button type="button" className={`${cls} cursor-pointer hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent`} onClick={(e) => onOpen(e.currentTarget)}>
+          {body}
+        </button>
+      ) : (
+        <div className={cls}>{body}</div>
+      )}
+      {link && <span className="absolute top-2 right-2 flex">{link}</span>}
+    </div>
   );
 }
 
@@ -89,7 +128,22 @@ export function DepartureRow({ dep, net, station, now, onOpen }: { dep: Departur
  * Every stop of one train in local time: the zone shown at the start and wherever the clocks change,
  * "+N days" from the day it left, a long stop's arrival and departure, request stops marked.
  */
-export function ViaTripStops({ trip, net, highlight = [], onStation }: { trip: TripRef; net: TransitNetwork; highlight?: string[]; onStation: (id: string) => void }) {
+export function ViaTripStops({
+  trip,
+  net,
+  highlight = [],
+  onStation,
+  ride,
+  now,
+}: {
+  trip: TripRef;
+  net: TransitNetwork;
+  highlight?: string[];
+  onStation: (id: string) => void;
+  /** Opened from a trip between two stations (highlight = [from, to]): offers to book it. */
+  ride?: Ride;
+  now: number;
+}) {
   const { data, loading, error } = useTrip(trip);
   const name = (id: string) => net.stations.find((s) => s.id === id)?.name ?? id;
   if (loading) return <p className="px-2 text-sm text-muted">Loading…</p>;
@@ -110,6 +164,11 @@ export function ViaTripStops({ trip, net, highlight = [], onStation }: { trip: T
           <span>Leaves {dayIn(startMs, startZone)}</span>
           <ScheduledLabel />
         </p>
+        {ride && highlight.length === 2 && (
+          <div className="mt-2 grid">
+            <BookLink ride={ride} net={net} from={highlight[0]} to={highlight[1]} now={now} wide />
+          </div>
+        )}
       </div>
       <ol className="grid" aria-label="Stops">
         {data.stops.map((s, i) => {

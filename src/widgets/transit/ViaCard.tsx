@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { SwapIcon } from "@/components/icons";
+import { CloseIcon, ExternalIcon, StarIcon, SwapIcon } from "@/components/icons";
 import { ScrollRow } from "@/components/ScrollRow";
-import { favId, nearestStation, useNextTrains, useTransitSettings, type ShownTab } from "@/lib/transit";
+import { Toast } from "@/components/Toast";
+import { favId, nearestStation, serviceById, useCurrentTrip, useNextTrains, useTransitSettings, type ShownTab } from "@/lib/transit";
+import type { Departure, Ride } from "@/lib/transitModel";
+import type { FavoriteTrip } from "@/lib/transitTabs";
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { useCurrentLocation } from "@/lib/weather";
 import { ScheduledLabel } from "./parts";
@@ -15,10 +18,11 @@ import { DepartureRow, RideRow } from "./viaParts";
 const SHOWN = 3;
 
 /**
- * The VIA Rail tab's card: favourite trips first, each with its next trains (number, departure,
- * arrival in local time with "+N days", duration, and the date when it isn't today), found up to 14
- * days out. With no favourites it asks for From and To first (the pair becomes a favourite). Home and
- * Nearest show a station's next trains. Tapping a train opens its stops.
+ * The VIA Rail tab's card. "Trip" always comes first: From and To show their next trains without saving
+ * anything (remembered on this device until cleared); a star saves the trip as a favourite (a chip of
+ * its own) or unsaves it with Undo, and X clears it back to an empty From / To. Favourites lead when
+ * there are any. Each train: number, date when it isn't today, local times with "+N days", duration,
+ * and Book. Home and Nearest show a station's next trains. Tapping a train opens its stops.
  */
 export function ViaCard({
   tab,
@@ -33,26 +37,49 @@ export function ViaCard({
   onOpen: (opener: HTMLElement, start: PanelStart) => void;
   nearest: (p: { status: string; onEnable: () => void }) => ReactNode;
 }) {
+  const service = serviceById(tab.id);
   const settings = useTransitSettings(tab.id);
+  const [current, setCurrent] = useCurrentTrip(tab.id);
   const location = useCurrentLocation();
   const [chosen, setChosen] = useState<string | null>(null);
   const [swapped, setSwapped] = useState<Record<string, boolean>>({});
+  const [focusFrom, setFocusFrom] = useState(0);
+  const [undo, setUndo] = useState<{ n: number; label: string; snapshot: ReturnType<typeof settings.snapshot>; view: string } | null>(null);
   const favs = settings.favorites;
   const name = (id: string) => net?.stations.find((s) => s.id === id)?.name ?? "…";
   const views = [
+    { id: "new", label: "Trip" },
     ...favs.map((f) => ({ id: favId(f), label: `${name(f.from)} → ${name(f.to)}` })),
-    ...(favs.length ? [] : [{ id: "new", label: "Trip" }]),
     { id: "home", label: "Home" },
     { id: "nearest", label: "Nearest" },
   ];
   // Favourites lead unless the user chose what the card shows first.
-  const wanted = chosen ?? (settings.viewSet ? settings.view : (views[0]?.id ?? "home"));
-  const view = views.some((v) => v.id === wanted) ? wanted : views[0].id;
+  const wanted = chosen ?? (settings.viewSet ? settings.view : favs[0] ? favId(favs[0]) : "new");
+  const view = views.some((v) => v.id === wanted) ? wanted : "new";
   const fav = favs.find((f) => favId(f) === view);
-  const trip = fav && (swapped[favId(fav)] ? { from: fav.to, to: fav.from } : fav);
+  const trip: FavoriteTrip | null = fav ? (swapped[favId(fav)] ? { from: fav.to, to: fav.from } : fav) : view === "new" ? current : null;
   const near = net && location.coords ? nearestStation(net.stations, location.coords.latitude, location.coords.longitude) : null;
   const station = view === "home" ? settings.home : view === "nearest" ? (near?.station.id ?? null) : null;
   const nowMs = now.getTime();
+
+  const choose = (id: string) => {
+    setChosen(id);
+    setFocusFrom(0);
+  };
+  const clear = () => {
+    setCurrent(null);
+    setChosen("new");
+    setFocusFrom((n) => n + 1);
+  };
+  const toggleSave = (t: FavoriteTrip) => {
+    if (!settings.isFavorite(t)) return settings.addFavorite(t);
+    // Unsave: the trip stays on screen (under Trip) so Undo has something to put back.
+    const snapshot = settings.snapshot();
+    settings.removeFavorite(t);
+    setCurrent(t);
+    setChosen("new");
+    setUndo((u) => ({ n: (u?.n ?? 0) + 1, label: `${name(t.from)} → ${name(t.to)}`, snapshot, view }));
+  };
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -63,7 +90,7 @@ export function ViaCard({
             type="button"
             aria-pressed={view === v.id}
             className="min-h-8 shrink-0 cursor-pointer rounded-full border border-line bg-sunk px-3 py-1 text-xs font-medium whitespace-nowrap hover:border-ink/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg"
-            onClick={() => setChosen(v.id)}
+            onClick={() => choose(v.id)}
           >
             {v.label}
           </button>
@@ -73,17 +100,20 @@ export function ViaCard({
       <div className="min-h-48 flex-1">
         {!net ? (
           <p className="text-sm text-muted">The schedule isn&apos;t available right now. It tries again in a minute.</p>
-        ) : view === "new" ? (
-          <NewTrip net={net} onSave={(f) => settings.addFavorite(f)} />
         ) : trip ? (
           <TripNext
             net={net}
             from={trip.from}
             to={trip.to}
             now={nowMs}
-            onSwap={() => setSwapped((s) => ({ ...s, [favId(fav!)]: !s[favId(fav!)] }))}
-            onRide={(r, el) => onOpen(el, { mode: "planner", from: trip.from, to: trip.to, trip: { ref: { agency: r.agency, trip: r.trip, service: r.service }, highlight: [trip.from, trip.to] } })}
+            saved={settings.isFavorite(trip)}
+            onSave={() => toggleSave(trip)}
+            onClear={clear}
+            onSwap={() => (fav ? setSwapped((s) => ({ ...s, [favId(fav)]: !s[favId(fav)] })) : setCurrent({ from: trip.to, to: trip.from }))}
+            onRide={(r, el) => onOpen(el, { mode: "planner", from: trip.from, to: trip.to, trip: { ref: { agency: r.agency, trip: r.trip, service: r.service }, highlight: [trip.from, trip.to], ride: r } })}
           />
+        ) : view === "new" ? (
+          <NewTrip net={net} focusKey={focusFrom} onShow={setCurrent} />
         ) : view === "nearest" && !near ? (
           <Nearest status={location.status} onEnable={location.enable} />
         ) : station ? (
@@ -105,53 +135,110 @@ export function ViaCard({
         )}
       </div>
 
-      {/* Room for the train in the mountains; the footer's buttons are solid over the ground. */}
+      {/* Room for the train in the mountains; the footer's buttons are solid over the ground. One line
+          at 375 px: the narrowest card shortens the labels (never the accessible names). */}
       <div aria-hidden="true" className="h-24 shrink-0" />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" className="btn font-medium" aria-haspopup="dialog" disabled={!net} onClick={(e) => onOpen(e.currentTarget, { mode: "timetable", station: station ?? trip?.from })}>
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" className="btn px-2.5 font-medium whitespace-nowrap @sm:px-3" aria-haspopup="dialog" disabled={!net} onClick={(e) => onOpen(e.currentTarget, { mode: "timetable", station: station ?? trip?.from })}>
           Timetable
         </button>
-        <button type="button" className="btn font-medium" aria-haspopup="dialog" disabled={!net} onClick={(e) => onOpen(e.currentTarget, { mode: "planner", from: trip?.from ?? station, to: trip?.to })}>
-          Plan a trip
+        {service?.site && (
+          <a
+            href={service.site}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${service.name} website (opens in a new tab)`}
+            className="btn inline-flex items-center gap-1.5 px-2.5 font-medium whitespace-nowrap @sm:px-3"
+          >
+            <span className="@sm:hidden">Website</span>
+            <span className="hidden @sm:inline">VIA website</span>
+            <ExternalIcon width={15} height={15} aria-hidden="true" />
+          </a>
+        )}
+        <button type="button" className="btn px-2.5 font-medium whitespace-nowrap @sm:px-3" aria-haspopup="dialog" disabled={!net} onClick={(e) => onOpen(e.currentTarget, { mode: "planner", from: trip?.from ?? station, to: trip?.to })}>
+          <span className="@sm:hidden">Plan trip</span>
+          <span className="hidden @sm:inline">Plan a trip</span>
         </button>
       </div>
+
+      {undo && (
+        <Toast
+          id={`via-unsave-${undo.n}`}
+          message={`Removed ${undo.label} from favourites.`}
+          actionLabel="Undo"
+          onAction={() => {
+            settings.restore(undo.snapshot);
+            setChosen(undo.view);
+            setUndo(null);
+          }}
+          onDismiss={() => setUndo(null)}
+        />
+      )}
     </div>
   );
 }
 
-/** No favourites yet: From and To first; choosing both saves the trip and shows its trains. */
-function NewTrip({ net, onSave }: { net: TransitNetwork; onSave: (f: { from: string; to: string }) => void }) {
+/** No trip yet: From and To, then its next trains. Nothing is saved until the star. */
+function NewTrip({ net, focusKey, onShow }: { net: TransitNetwork; focusKey: number; onShow: (t: FavoriteTrip) => void }) {
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   return (
     <div className="grid gap-3">
       <p className="font-display text-xl font-bold">Where are you going?</p>
       <div className="grid gap-2 @sm:grid-cols-2">
-        <StationSearch label="From" stations={net.stations} value={from} onChange={setFrom} />
+        <StationSearch label="From" stations={net.stations} value={from} onChange={setFrom} focusKey={focusKey} />
         <StationSearch label="To" stations={net.stations} value={to} onChange={setTo} />
       </div>
-      <button type="button" className="btn btn-primary justify-self-start font-medium" disabled={!from || !to || from === to} onClick={() => from && to && onSave({ from, to })}>
+      <button type="button" className="btn btn-primary justify-self-start font-medium" disabled={!from || !to || from === to} onClick={() => from && to && onShow({ from, to })}>
         Show trains
       </button>
       {from && to && from === to && <p className="text-sm text-muted">Choose two different stations.</p>}
-      <p className="text-sm text-muted">It&apos;s saved as a favourite trip. Change or add more in settings.</p>
     </div>
   );
 }
 
-function TripNext({ net, from, to, now, onSwap, onRide }: { net: TransitNetwork; from: string; to: string; now: number; onSwap: () => void; onRide: (r: import("@/lib/transitModel").Ride, el: HTMLElement) => void }) {
+function TripNext({
+  net,
+  from,
+  to,
+  now,
+  saved,
+  onSave,
+  onClear,
+  onSwap,
+  onRide,
+}: {
+  net: TransitNetwork;
+  from: string;
+  to: string;
+  now: number;
+  saved: boolean;
+  onSave: () => void;
+  onClear: () => void;
+  onSwap: () => void;
+  onRide: (r: Ride, el: HTMLElement) => void;
+}) {
   const next = useNextTrains({ from, to }, now, SHOWN);
   const name = (id: string) => net.stations.find((s) => s.id === id)?.name ?? "…";
   const rides = next.data?.rides ?? [];
+  const title = `${name(from)} to ${name(to)}`;
   return (
     <div className="grid gap-2">
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 font-display text-xl leading-tight font-bold">
           {name(from)} <span className="font-normal text-muted">→</span> {name(to)}
         </h3>
-        <button type="button" className="icon-btn shrink-0" aria-label={`Swap: ${name(to)} to ${name(from)}`} onClick={onSwap}>
-          <SwapIcon className="rotate-90" />
-        </button>
+        <div className="-mt-1 -mr-1 flex shrink-0">
+          <button type="button" className="icon-btn" aria-pressed={saved} aria-label={saved ? `Saved: ${title}. Remove from favourites` : `Save ${title} as a favourite`} onClick={onSave}>
+            <StarIcon className={saved ? "fill-sun text-sun" : ""} />
+          </button>
+          <button type="button" className="icon-btn" aria-label={`Swap: ${name(to)} to ${name(from)}`} onClick={onSwap}>
+            <SwapIcon className="rotate-90" />
+          </button>
+          <button type="button" className="icon-btn" aria-label={`Clear ${title}`} onClick={onClear}>
+            <CloseIcon />
+          </button>
+        </div>
       </div>
       {next.loading && !next.data ? (
         <p className="text-sm text-muted">Loading…</p>
@@ -167,7 +254,7 @@ function TripNext({ net, from, to, now, onSwap, onRide }: { net: TransitNetwork;
           <ul className="-mx-2 grid">
             {rides.map((r) => (
               <li key={r.id}>
-                <RideRow ride={r} net={net} from={from} to={to} now={now} onOpen={(el) => onRide(r, el)} />
+                <RideRow ride={r} net={net} from={from} to={to} now={now} book onOpen={(el) => onRide(r, el)} />
               </li>
             ))}
           </ul>
@@ -177,7 +264,7 @@ function TripNext({ net, from, to, now, onSwap, onRide }: { net: TransitNetwork;
   );
 }
 
-function StationNext({ net, station, now, subtitle, onTrip }: { net: TransitNetwork; station: string; now: number; subtitle?: string; onTrip: (d: import("@/lib/transitModel").Departure, el: HTMLElement) => void }) {
+function StationNext({ net, station, now, subtitle, onTrip }: { net: TransitNetwork; station: string; now: number; subtitle?: string; onTrip: (d: Departure, el: HTMLElement) => void }) {
   const next = useNextTrains({ station }, now, SHOWN);
   const name = net.stations.find((s) => s.id === station)?.name ?? "…";
   const deps = next.data?.departures ?? [];

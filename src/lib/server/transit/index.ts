@@ -33,7 +33,7 @@ export async function network(today: string): Promise<TransitNetwork> {
     if (!ix) continue;
     const { data } = ix;
     const { generated, ...cover } = await p.coverage(today);
-    agencies[p.id] = { generated: generated ?? data.generated, ...cover, zone: ix.zone };
+    agencies[p.id] = { generated: generated ?? data.generated, ...cover, zone: ix.zone, ...(data.offsets && { offsets: data.offsets }) };
     hubs[p.id] = data.hub === null ? null : p.stationGroup(data.hub);
     const linesAt = new Map<string, Set<string>>();
     for (const t of data.trips) for (const s of data.patterns[t.p]) (linesAt.get(s) ?? linesAt.set(s, new Set()).get(s)!).add(ns(p.id, t.l));

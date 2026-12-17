@@ -204,17 +204,35 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   Ontario (`border`: stop code NIAG; the US stops are dropped), keys stations by stop code ("via:TRTO", stable across
   feeds), lines by route (every short name is "VIA Rail"), trains by number ("97-64" → "97"), stops its dates at
   feed_end_date (the calendars run to 2030) and keeps per-stop flags (`f`: NO_PICKUP, NO_DROP_OFF, ON_REQUEST: shown
-  as "Getting off only", "Boarding only", "Request stop"; rides and departures respect them). Its times are in Toronto
-  time, as GTFS says (checked Dec 2026: 750 of 750 published times on 11 trains match viarail.ca read that way; the
-  machine's tzdata 2026e has Manitoba, Alberta and BC on one offset all year, so in winter Winnipeg equals Toronto).
+  as "Getting off only", "Boarding only", "Request stop"; rides and departures respect them) and its ticketing IDs as
+  published, never guessed (`book` = ticketing_deep_links web_url, trip `b` = ticketing_trip_id, e.g. "VIA97-64" for
+  the Maple Leaf, station `tk` = ticketing_stop_id). Its times are in Toronto time, as GTFS says (checked Dec 2026: 750
+  of 750 published times on 11 trains match viarail.ca read that way). tzdata 2026e has Manitoba, Alberta and BC on
+  one offset all year (Vancouver UTC-7 in January); Node 24.24 (the Action), Node 26, Chrome 159 and Safari on macOS
+  26.3 all have it (Dec 2026), but older devices may not, so a file whose stations span zones ships each zone's UTC
+  offsets (`offsets`, `zoneOffsetsFor`, with `tzdata`; the build rejects offsets from tzdata older than `MIN_TZDATA`
+  and keeps the last good copy). `zoneOffset` (data first, device fallback) drives `wallAt`/`instantOf` on the server
+  and `clockIn`/`dayIn` on the client (`useNetwork` registers them with `addZoneOffsets`); only the zone's name
+  ("PT") comes from the device. Book: `bookingUrl` (each value a URL-encoded one-item JSON array, times in UTC,
+  `service_date` = the local date at the boarding station, which is what VIA's site searches by) on each `Ride` that
+  has every ID; checked Dec 2026 that the linked results page lists that train first.
   `/api/transit/next?station=|from&to&after&limit` (`nextTrains`, `useNextTrains`: `after` rounded to 15 min) gives
   the next trains up to 14 days out in one request, with `direct` (any train links the two at all; direct trains
-  only). Card (`ViaCard`): favourite trips first (until "Card shows first" is set), each its next 3 trains (`RideRow`:
-  "Train 1", the date when it isn't today there, "9:55 a.m. ET → 8:00 a.m. PT +4 days", `longDuration` from real
-  elapsed time; zones only when the ends' clocks differ); no favourites → From / To first (saved as a favourite); Home
-  and Nearest: a station's next trains; "No trains in the next 14 days" / "No direct train between …", never "no
-  more today". Panel (`ViaPanel`): trip planner and station timetable, each the next trains or one date's; a train's
-  stops (`ViaTripStops`) in local time, the zone wherever its name changes, "+N days" from the day it left. Stations
+  only). Card (`ViaCard`): chips "Trip" (always first), favourites, Home, Nearest; favourites lead when there are any
+  (until "Card shows first" is set). Trip: From / To shows the next trains without saving (the pair is kept per device
+  in `lifehq-transit-trip:<tab>`, `useCurrentTrip`, until cleared); beside the title a star saves or unsaves it (unsave
+  keeps it on screen under Trip, with Undo: `snapshot`/`restore`), swap, and X to clear back to an empty From, focused
+  (`StationSearch focusKey`); clearing never deletes a favourite. Each trip's next 3 trains (`RideRow`: "Train 1 · Fri,
+  Dec 19" (the date only when it isn't today there), "9:55 a.m. ET → 8:00 a.m. PT +4 days", `longDuration` from real
+  elapsed time; zones only when the ends' clocks differ) with `BookLink` ("Book", top right, a sibling of the row's
+  button, new tab, noopener, label "Book train 66, Toronto to Montréal, on VIA Rail (opens in a new tab)"; gone once
+  the train has left; the service's `site` when an ID is missing; never prices or availability). Home and Nearest: a
+  station's next trains (no Book). "No trains in the next 14 days" / "No direct train between …", never "no more
+  today". Footer, one line at 375 px: Timetable, "VIA website" (the service's `site`, new tab; "Website" on a narrow
+  card, same aria-label), Plan a trip ("Plan trip"). Panel (`ViaPanel`): trip planner (Clear empties From and To and
+  focuses From; Book on each train) and station timetable (no Book), each the next trains or one date's; a train's
+  stops (`ViaTripStops`) in local time, the zone wherever its name changes, "+N days" from the day it left, and "Book
+  on VIA Rail" when it was opened from a trip between two stations. Stations
   are picked with `StationSearch` (combobox; `searchStations`/`foldName`: accents and case ignored, "Montreal" finds
   "Montréal"), also in its settings. `IntercityScene`: a generic train in mountains and forest, no VIA logo, wordmark
   or livery. Notice: "Contains information licensed under the Open Government Licence – Canada."

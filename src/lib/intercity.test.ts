@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   addDays,
+  addZoneOffsets,
+  bookingUrl,
+  clearZoneOffsets,
   departuresFor,
   differentClocks,
   extraDays,
@@ -23,6 +26,8 @@ import {
   tripDetail,
   upcoming,
   wallAt,
+  zoneOffset,
+  zoneOffsetsFor,
   type TransitData,
 } from "./transitModel.ts";
 
@@ -257,5 +262,74 @@ describe("the device's own zone doesn't matter", () => {
     const [r] = ridesFor(ix, "EAS", "WES", "2027-01-06");
     assert.equal(new Date(r.dep).toISOString(), "2027-01-06T14:55:00.000Z");
     assert.equal(new Date(r.arr).toISOString(), "2027-01-10T15:00:00.000Z");
+  });
+});
+
+describe("book links (GTFS ticketing deep links)", () => {
+  const WEB = "https://tickets.example/search";
+  const bookable = (): TransitData => {
+    const d = data();
+    d.book = WEB;
+    d.stations = d.stations.map((s) => ({ ...s, ...({ EAS: { tk: "E1" }, MID: { tk: "M1" }, WES: { tk: "W1" } } as Record<string, { tk: string }>)[s.id] }));
+    d.trips = d.trips.map((x) => (x.k === "1" ? { ...x, b: "RX1" } : x));
+    return d;
+  };
+  const bx = indexData(bookable());
+
+  it("encodes each value as a one-item JSON array, times in UTC", () => {
+    const url = bookingUrl(WEB, { trip: "RX1", from: "E1", to: "W1", dep: Date.UTC(2027, 0, 14, 20, 23), arr: Date.UTC(2027, 0, 15, 1, 31), date: "2027-01-14" });
+    assert.equal(
+      url,
+      `${WEB}?service_date=%5B%2220270114%22%5D&ticketing_trip_id=%5B%22RX1%22%5D&from_ticketing_stop_time_id=%5B%22E1%22%5D&to_ticketing_stop_time_id=%5B%22W1%22%5D` +
+        "&boarding_time=%5B%222027-01-14T20%3A23%3A00%2B00%3A00%22%5D&arrival_time=%5B%222027-01-15T01%3A31%3A00%2B00%3A00%22%5D",
+    );
+    assert.ok(bookingUrl(`${WEB}?lang=en`, { trip: "RX1", from: "E1", to: "W1", dep: 0, arr: 0, date: "2027-01-14" }).startsWith(`${WEB}?lang=en&service_date=`));
+  });
+
+  it("uses the local date at the boarding station, not the day the train started", () => {
+    // Train 1 leaves Eastport on Wednesday Jan 6; it boards at Midtown on Thursday evening there.
+    const [r] = ridesFor(bx, "MID", "WES", "2027-01-06");
+    assert.equal(localDate(r.dep, MID), "2027-01-07");
+    const q = new URL(r.book!).searchParams;
+    assert.deepEqual(JSON.parse(q.get("service_date")!), ["20270107"]);
+    assert.deepEqual(JSON.parse(q.get("boarding_time")!), ["2027-01-08T03:30:00+00:00"]);
+    assert.deepEqual(JSON.parse(q.get("arrival_time")!), ["2027-01-10T15:00:00+00:00"]);
+    assert.deepEqual([q.get("ticketing_trip_id"), q.get("from_ticketing_stop_time_id"), q.get("to_ticketing_stop_time_id")], ['["RX1"]', '["M1"]', '["W1"]']);
+  });
+
+  it("has no link when an ID is missing (the train's, a station's, or the site's)", () => {
+    assert.equal(ridesFor(bx, "WES", "EAS", "2027-01-08")[0].book, undefined); // train 2 has no ticketing ID
+    assert.equal(ridesFor(bx, "EAS", "ATL", "2027-01-06").every((r) => !r.book), true); // Atlantique has none
+    assert.equal(ridesFor(ix, "EAS", "WES", "2027-01-06")[0].book, undefined); // no deep link at all
+  });
+});
+
+describe("zone offsets shipped with the data", () => {
+  it("finds each change to the minute, from this machine's tz database", () => {
+    const o = zoneOffsetsFor(["America/Toronto", "Etc/GMT+8"], Date.UTC(2027, 2, 13), Date.UTC(2027, 2, 16));
+    assert.deepEqual(o.zones["America/Toronto"], [
+      [Date.UTC(2027, 2, 13), -300],
+      [Date.UTC(2027, 2, 14, 7), -240],
+    ]);
+    assert.deepEqual(o.zones["Etc/GMT+8"], [[Date.UTC(2027, 2, 13), -480]]);
+  });
+
+  it("a device whose tz database is behind still shows the data's times, and falls back outside them", () => {
+    // This "device" says UTC-8 (Etc/GMT+8); the data says the zone is on UTC-7 all January.
+    const noon = Date.UTC(2027, 0, 15, 20);
+    assert.equal(at(noon, WEST), "2027-01-15 12:00");
+    addZoneOffsets({ until: Date.UTC(2027, 1, 1), zones: { [WEST]: [[Date.UTC(2027, 0, 1), -420]] } });
+    try {
+      assert.equal(zoneOffset(noon, WEST), -420);
+      assert.equal(at(noon, WEST), "2027-01-15 13:00");
+      assert.equal(new Date(instantOf("2027-01-15", h(13), WEST)).toISOString(), "2027-01-15T20:00:00.000Z");
+      assert.equal(at(Date.UTC(2027, 1, 15, 20), WEST), "2027-02-15 12:00"); // past `until`: the device's own
+      assert.equal(at(Date.UTC(2026, 11, 15, 20), WEST), "2026-12-15 12:00"); // before the first entry too
+      addZoneOffsets({ until: Date.UTC(2027, 1, 1), zones: { [WEST]: [[Date.UTC(2027, 0, 1), -420]] } }); // again: no-op
+      assert.equal(zoneOffset(noon, WEST), -420);
+    } finally {
+      clearZoneOffsets();
+    }
+    assert.equal(at(noon, WEST), "2027-01-15 12:00");
   });
 });

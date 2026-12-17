@@ -31,6 +31,8 @@ export interface TransitStation {
   lon: number;
   /** IANA zone for showing its times (GTFS stop_timezone), when it differs from the agency's. */
   tz?: string;
+  /** Its ID on the agency's ticketing site (GTFS ticketing_stop_id), when the feed has one. */
+  tk?: string;
 }
 
 /** Per-stop flags of a trip (`TransitTrip.f`): boarding, getting off, and stops made only on request. */
@@ -59,6 +61,8 @@ export interface TransitTrip {
   x?: string[];
   /** Flags per stop (NO_PICKUP, NO_DROP_OFF, ON_REQUEST), only when any is set. */
   f?: number[];
+  /** Its ID on the agency's ticketing site (GTFS ticketing_trip_id, "VIA66"), when the feed has one. */
+  b?: string;
 }
 
 export interface TransitData {
@@ -67,6 +71,12 @@ export interface TransitData {
   generated: string;
   /** The agency's zone, which its times count in (default TRANSIT_ZONE). */
   zone?: string;
+  /** Each zone's UTC offsets over the file's dates, when its stations span zones (see ZoneOffsets). */
+  offsets?: ZoneOffsets;
+  /** The tz database the offsets came from ("2026e"). */
+  tzdata?: string;
+  /** The ticketing deep link (GTFS ticketing_deep_links web_url): see bookingUrl. */
+  book?: string;
   /** Every service date in the feed, sorted. */
   dates: string[];
   /**
@@ -100,7 +110,7 @@ export function addDays(date: string, n: number): string {
 export const daysBetween = (a: string, b: string): number => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
-function parts(ms: number, zone: string) {
+function intlParts(ms: number, zone: string) {
   let f = formatters.get(zone);
   if (!f) {
     f = new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -108,6 +118,94 @@ function parts(ms: number, zone: string) {
   }
   const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, minutes: +p.hour * 60 + +p.minute };
+}
+
+/** The zone's UTC offset (minutes east) at an instant, from this machine's own tz database. */
+function intlOffset(ms: number, zone: string): number {
+  const at = Math.floor(ms / 60_000) * 60_000;
+  const p = intlParts(at, zone);
+  const [y, m, d] = p.date.split("-").map(Number);
+  return (Date.UTC(y, m - 1, d, Math.floor(p.minutes / 60), p.minutes % 60) - at) / 60_000;
+}
+
+/*
+ * Zone offsets shipped with the data. Times are only as right as the tz database that turns them into
+ * wall clocks, and devices and servers don't all have the same one: in tzdata 2026e Manitoba, Alberta
+ * and BC keep one offset all year, and a device that hasn't caught up would show Vancouver's trains an
+ * hour off in winter. So a data file whose stations span zones carries each zone's offsets, worked
+ * out when it was built, and those win wherever they cover; the local database is only the fallback.
+ */
+export interface ZoneOffsets {
+  /** Covered up to here (ms). */
+  until: number;
+  /** Per zone: [from instant (ms), minutes east of UTC], in order; the first entry starts the coverage. */
+  zones: Record<string, [number, number][]>;
+}
+
+const shipped = new Map<string, { list: [number, number][]; until: number }[]>();
+
+/** Uses a data file's zone offsets from now on, in this process or tab. Adding the same table again does nothing. */
+export function addZoneOffsets(o: ZoneOffsets | undefined | null) {
+  if (!o) return;
+  for (const [zone, list] of Object.entries(o.zones)) {
+    if (!list.length) continue;
+    const tables = shipped.get(zone) ?? [];
+    if (tables.some((t) => t.until === o.until && t.list[0][0] === list[0][0])) continue;
+    shipped.set(zone, [{ list, until: o.until }, ...tables]); // the newest first
+  }
+}
+
+/** Forgets every shipped table (tests). */
+export const clearZoneOffsets = () => shipped.clear();
+
+function shippedOffset(ms: number, zone: string): number | undefined {
+  for (const t of shipped.get(zone) ?? []) {
+    if (ms < t.list[0][0] || ms >= t.until) continue;
+    let off = t.list[0][1];
+    for (const [from, o] of t.list) {
+      if (from > ms) break;
+      off = o;
+    }
+    return off;
+  }
+  return undefined;
+}
+
+/** The zone's UTC offset (minutes east) at an instant: the data's own where it covers, else this machine's. */
+export const zoneOffset = (ms: number, zone: string): number => shippedOffset(ms, zone) ?? intlOffset(ms, zone);
+
+/**
+ * The offsets of each zone from `from` to `until`, from this machine's tz database (the build's): one
+ * entry to start, then one per change, to the minute.
+ */
+export function zoneOffsetsFor(zones: Iterable<string>, from: number, until: number): ZoneOffsets {
+  const out: ZoneOffsets = { until, zones: {} };
+  const HOUR = 3_600_000;
+  for (const zone of new Set(zones)) {
+    const list: [number, number][] = [[from, intlOffset(from, zone)]];
+    for (let t = from + HOUR; t < until; t += HOUR) {
+      const off = intlOffset(t, zone);
+      if (off === list.at(-1)![1]) continue;
+      // Changed within the last hour: find the minute.
+      let lo = t - HOUR;
+      let hi = t;
+      while (hi - lo > 60_000) {
+        const mid = lo + Math.floor((hi - lo) / 120_000) * 60_000;
+        if (intlOffset(mid, zone) === off) hi = mid;
+        else lo = mid;
+      }
+      list.push([hi, off]);
+    }
+    out.zones[zone] = list;
+  }
+  return out;
+}
+
+function parts(ms: number, zone: string) {
+  const off = shippedOffset(ms, zone);
+  if (off === undefined) return intlParts(ms, zone);
+  const d = new Date(Math.floor(ms / 60_000) * 60_000 + off * 60_000);
+  return { date: d.toISOString().slice(0, 10), minutes: d.getUTCHours() * 60 + d.getUTCMinutes() };
 }
 
 /** The wall date and minutes after midnight at an instant, in the zone. */
@@ -359,6 +457,27 @@ export interface Ride {
   express: boolean;
   /** Through trains: it becomes this line on the way. */
   via?: string;
+  /** A ticket search for this train on the agency's site, when the feed has every ID it needs. */
+  book?: string;
+}
+
+/**
+ * The agency's ticket search for one train between two stops (GTFS ticketing deep links): each
+ * parameter a URL-encoded JSON array with one value, the times in UTC. `date` is the local date at the
+ * boarding station, not the day the train started: VIA's site searches by it (train 1 boarding in
+ * Winnipeg on Monday is found with Monday's date, not Sunday's), whatever Google's spec says.
+ */
+export function bookingUrl(web: string, p: { trip: string; from: string; to: string; dep: number; arr: number; date: string }): string {
+  const utc = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "+00:00");
+  const q = [
+    ["service_date", p.date.replaceAll("-", "")],
+    ["ticketing_trip_id", p.trip],
+    ["from_ticketing_stop_time_id", p.from],
+    ["to_ticketing_stop_time_id", p.to],
+    ["boarding_time", utc(p.dep)],
+    ["arrival_time", utc(p.arr)],
+  ].map(([k, v]) => `${k}=${encodeURIComponent(JSON.stringify([v]))}`);
+  return `${web}${web.includes("?") ? "&" : "?"}${q.join("&")}`;
 }
 
 /** Lookups built once per loaded file. */
@@ -378,6 +497,8 @@ export interface TransitIndex {
   stationZone: Map<string, string>;
   /** Service days to look back so no trip still running is missed: the longest trip's days, plus one. */
   lookBack: number;
+  /** Each station's ticketing ID, where the feed has them. */
+  ticket: Map<string, string>;
 }
 
 export function indexData(data: TransitData): TransitIndex {
@@ -406,7 +527,9 @@ export function indexData(data: TransitData): TransitIndex {
   const lineDir = new Map([...votes].map(([k, v]) => [k, (v >= 0 ? "in" : "out") as Direction]));
   const zone = data.zone ?? TRANSIT_ZONE;
   const stationZone = new Map(data.stations.map((s) => [s.id, s.tz ?? zone]));
-  return { data, dateIndex, atStation, byKey, next, prev, lineDir, zone, stationZone, lookBack: lookBackDays(data) };
+  const ticket = new Map(data.stations.filter((s) => s.tk).map((s) => [s.id, s.tk!]));
+  addZoneOffsets(data.offsets);
+  return { data, dateIndex, atStation, byKey, next, prev, lineDir, zone, stationZone, lookBack: lookBackDays(data), ticket };
 }
 
 /**
@@ -514,7 +637,9 @@ export function ridesFor(ix: TransitIndex, from: string, to: string, service: st
     if (tpos > fpos && flag(t, tpos, NO_DROP_OFF)) continue;
     if (tpos > fpos) {
       const arr = instantOf(service, arrival(t, tpos), zone);
-      out.push({ ...base, dest: t.h, arr, minutes: Math.round((arr - dep) / 60_000) });
+      const [tf, tt] = [ix.ticket.get(from), ix.ticket.get(to)];
+      const book = ix.data.book && t.b && tf && tt ? bookingUrl(ix.data.book, { trip: t.b, from: tf, to: tt, dep, arr, date: localDate(dep, ix.stationZone.get(from) ?? zone) }) : undefined;
+      out.push({ ...base, dest: t.h, arr, minutes: Math.round((arr - dep) / 60_000), ...(book && { book }) });
       continue;
     }
     // Through train: this trip ends at the hub and the train carries on as the next one.

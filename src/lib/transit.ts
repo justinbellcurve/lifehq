@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { createRemote } from "./remote";
 import { useStored } from "./store";
-import { TRANSIT_ZONE, wallAt, type Departure, type Ride, type TripDetail } from "./transitModel";
+import { addZoneOffsets, TRANSIT_ZONE, wallAt, zoneOffset, type Departure, type Ride, type TripDetail } from "./transitModel";
 import { TRANSIT_SERVICE_IDS, TRANSIT_SERVICES, serviceById, type TransitService } from "./transitServices";
 import {
   addableTabs,
@@ -80,7 +80,10 @@ export function useNextTrains(q: { station?: string | null; from?: string | null
 export const transitToday = (now: Date) => wallAt(now.getTime(), TRANSIT_ZONE).date;
 
 export function useNetwork(today: string | null) {
-  return networkRemote.use(today ? `/api/transit/network?today=${today}` : null);
+  const r = networkRemote.use(today ? `/api/transit/network?today=${today}` : null);
+  // Before anything shows a time: the data's own zone offsets win over this device's (adding them again is a no-op).
+  if (r.data) for (const a of Object.values(r.data.agencies)) addZoneOffsets(a.offsets);
+  return r;
 }
 
 /** Only what a service's agencies run (a merged station can be served by others too). */
@@ -208,7 +211,59 @@ export function useTransitSettings(tab: string) {
     isFavorite: (f: FavoriteTrip) => favorites.some((x) => favId(x) === favId(f)),
     addFavorite: (f: FavoriteTrip) => (favorites.some((x) => favId(x) === favId(f)) ? undefined : patch({ favorites: [...favorites, f] })),
     removeFavorite: (f: FavoriteTrip) => patch({ favorites: favorites.filter((x) => favId(x) !== favId(f)), ...(own.view === favId(f) && { view: "home" }) }),
+    /** The favourites and the card's first view, for Undo. */
+    snapshot: () => ({ favorites, view: own.view }),
+    restore: (s: { favorites: FavoriteTrip[]; view?: TransitView }) => patch({ favorites: s.favorites, view: s.view }),
   };
+}
+
+// A trip being looked at but not saved (intercity cards), per device and tab, until it's cleared.
+// Not "lifehq:", which is synced: a favourite is the synced kind.
+const tripKey = (tab: string) => `lifehq-transit-trip:${tab}`;
+const tripListeners = new Set<() => void>();
+const subscribeTrip = (l: () => void) => {
+  tripListeners.add(l);
+  window.addEventListener("storage", l);
+  return () => {
+    tripListeners.delete(l);
+    window.removeEventListener("storage", l);
+  };
+};
+
+/** The unsaved trip shown on this device's card for a tab, and a setter (null clears it). */
+export function useCurrentTrip(tab: string): [FavoriteTrip | null, (t: FavoriteTrip | null) => void] {
+  const raw = useSyncExternalStore(
+    subscribeTrip,
+    () => {
+      try {
+        return localStorage.getItem(tripKey(tab));
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const trip = useMemo(() => {
+    try {
+      const t = raw ? (JSON.parse(raw) as FavoriteTrip) : null;
+      return t && typeof t.from === "string" && typeof t.to === "string" ? t : null;
+    } catch {
+      return null;
+    }
+  }, [raw]);
+  const set = useCallback(
+    (t: FavoriteTrip | null) => {
+      try {
+        if (t) localStorage.setItem(tripKey(tab), JSON.stringify({ from: t.from, to: t.to }));
+        else localStorage.removeItem(tripKey(tab));
+      } catch {
+        // Private mode: it lasts until the page closes.
+      }
+      for (const l of tripListeners) l();
+    },
+    [tab],
+  );
+  return [trip, set];
 }
 
 // The tab last used, per device (not "lifehq:": that prefix is synced and uploaded on first sign-in).
@@ -291,30 +346,23 @@ export function stationZone(net: TransitNetwork, id: string | null | undefined):
   return (agency && net.agencies[agency]?.zone) || TRANSIT_ZONE;
 }
 
-const formats = new Map<string, Intl.DateTimeFormat>();
-function format(zone: string, kind: "time" | "day" | "zone") {
-  const key = `${zone}|${kind}`;
-  let f = formats.get(key);
-  if (!f) {
-    f = new Intl.DateTimeFormat(
-      "en-CA",
-      kind === "time"
-        ? { timeZone: zone, hour: "numeric", minute: "2-digit" }
-        : kind === "day"
-          ? { timeZone: zone, weekday: "short", month: "short", day: "numeric" }
-          : { timeZone: zone, timeZoneName: "shortGeneric" },
-    );
-    formats.set(key, f);
-  }
-  return f;
-}
+// Wall clocks come from zoneOffset (the data's own offsets, else the device's), formatted as UTC, so a
+// device with an older tz database still shows the published times. Only the zone's name is the device's.
+const utcClock = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+const utcDay = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+const wall = (ms: number, zone: string) => ms + zoneOffset(ms, zone) * 60_000;
+const names = new Map<string, Intl.DateTimeFormat>();
 
 /** "8:00 a.m." in that zone. */
-export const clockIn = (ms: number, zone: string) => format(zone, "time").format(ms);
+export const clockIn = (ms: number, zone: string) => utcClock.format(wall(ms, zone));
 /** "Fri, Dec 19" in that zone. */
-export const dayIn = (ms: number, zone: string) => format(zone, "day").format(ms);
+export const dayIn = (ms: number, zone: string) => utcDay.format(wall(ms, zone));
 /** "PT", "ET", "CT", "MT", "AT" (Saskatchewan: "CST"). */
-export const zoneAbbr = (ms: number, zone: string) => format(zone, "zone").formatToParts(ms).find((p) => p.type === "timeZoneName")?.value ?? "";
+export function zoneAbbr(ms: number, zone: string) {
+  let f = names.get(zone);
+  if (!f) names.set(zone, (f = new Intl.DateTimeFormat("en-CA", { timeZone: zone, timeZoneName: "shortGeneric" })));
+  return f.formatToParts(ms).find((p) => p.type === "timeZoneName")?.value ?? "";
+}
 /** The date in that zone ("2026-12-19"). */
 export const dateIn = (ms: number, zone: string) => wallAt(ms, zone).date;
 
