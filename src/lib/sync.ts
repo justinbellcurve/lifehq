@@ -2,6 +2,8 @@
 
 import type { AuthChangeEvent, RealtimeChannel, Session, SupabaseClient } from "@supabase/supabase-js";
 import { cloudEnabled, supabase } from "./supabase";
+import { CHECKIN_PREFIX, mergeCheckIn } from "./checkinModel";
+import { resolveRemote, stable, type Merge } from "./syncMerge";
 
 /*
  * Sync engine behind useStored(). Each stored key is one row in Supabase `user_data`
@@ -52,7 +54,24 @@ function storageKeys(): string[] {
 
 const keyListeners = new Map<string, Set<() => void>>();
 
-const notifyKey = (key: string) => keyListeners.get(key)?.forEach((l) => l());
+const anyListeners = new Set<() => void>();
+const notifyKey = (key: string) => {
+  keyListeners.get(key)?.forEach((l) => l());
+  anyListeners.forEach((l) => l());
+};
+
+/** Listen for a change to any key (e.g. a list of every check-in day). */
+export function subscribeAny(cb: () => void) {
+  anyListeners.add(cb);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key.startsWith(PREFIX)) cb();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    anyListeners.delete(cb);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 
 /** Listen for changes to one key (this tab, other tabs, and synced changes). */
 export function subscribeKey(key: string, cb: () => void) {
@@ -84,20 +103,17 @@ function parse(raw: string | null): unknown {
   }
 }
 
+/** Stored keys starting with `prefix` (without the storage prefix). */
+export const keysWithPrefix = (prefix: string) => localKeys().filter((k) => k.startsWith(prefix));
+
 const localKeys = () => storageKeys().filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length));
 
-/** JSON with sorted keys: jsonb reorders object keys, so plain strings can't be compared. */
-function stable(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  if (v && typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    return `{${Object.keys(o)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stable(o[k])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(v ?? null);
-}
+/**
+ * Keys merged part by part instead of last write wins (see syncMerge.ts): a check-in day, so a tick
+ * on the phone and a close-out on the Mac both survive.
+ */
+const MERGES: [prefix: string, merge: Merge][] = [[CHECKIN_PREFIX, mergeCheckIn]];
+const mergeFor = (key: string) => MERGES.find(([p]) => key.startsWith(p))?.[1] ?? null;
 
 // ---------- per-key sync metadata ----------
 
@@ -228,13 +244,21 @@ interface Row {
   updated_at: string;
 }
 
-/** Take a cloud row if it is newer than what this device has. Mutates m. */
+/** Take a cloud row if it is newer than what this device has, or merge it (mergeable keys). Mutates m. */
 function applyRemote(row: Row, m: Meta) {
   const at = Date.parse(row.updated_at);
-  const local = m[row.key];
-  if (local && at <= local.at) return; // ours is the same or newer (a dirty one is pushed next)
+  const meta = m[row.key];
   const raw = readRaw(row.key);
-  if (raw !== null && (!local || local.dirty) && stable(parse(raw)) !== stable(row.value)) {
+  const local = raw !== null || meta ? { value: parse(raw), at: meta?.at ?? 0 } : null;
+  const r = resolveRemote(local, !!meta?.dirty, { value: row.value, at }, mergeFor(row.key), Date.now());
+  if (r.action === "keep") return;
+  if (r.action === "write") {
+    setLocal(row.key, r.value);
+    m[row.key] = { at: r.at, dirty: true };
+    requestSync(false, 300);
+    return;
+  }
+  if (raw !== null && (!meta || meta.dirty) && stable(parse(raw)) !== stable(row.value)) {
     setItem(BACKUP + row.key, raw); // a local change the cloud replaces is kept, not lost
   }
   setLocal(row.key, row.value);
@@ -305,6 +329,17 @@ async function pull(sb: SupabaseClient, uid: string) {
 }
 
 async function push(sb: SupabaseClient, uid: string) {
+  // Mergeable keys: pull and merge their cloud rows first, so a push never drops the other device's part.
+  const toMerge = Object.entries(readMeta())
+    .filter(([k, v]) => v.dirty && !v.insertOnly && mergeFor(k))
+    .map(([k]) => k);
+  if (toMerge.length) {
+    const { data, error } = await sb.from(TABLE).select("key, value, updated_at").eq("user_id", uid).in("key", toMerge);
+    if (error) throw error;
+    const m = readMeta();
+    for (const row of data as Row[]) applyRemote(row, m);
+    writeMeta(m);
+  }
   const dirty = Object.entries(readMeta()).filter(([, v]) => v.dirty);
   if (!dirty.length) return;
   const toRow = ([key, v]: [string, KeyMeta]) => ({

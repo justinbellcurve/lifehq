@@ -20,10 +20,11 @@ export const widgets: WidgetDefinition[] = [
   { id: "greeting", title: "Greeting", description: "Date, time and the menu.", Icon: WaveIcon, size: "full", fixed: true, Component: GreetingWidget },
   {
     id: "checkin",
-    title: "Today's check-in",
-    description: "Mood, energy, gym and your top 3 for the day.",
+    title: "Check-in",
+    description: "Set your day in the morning, close it out at night.",
     Icon: CheckCircleIcon,
     size: "wide",
+    bleed: true,
     Component: CheckInWidget,
     Settings: ReminderSettings,
   },

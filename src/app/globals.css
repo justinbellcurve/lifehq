@@ -488,3 +488,15 @@ html:has(.slide-panel[open]) {
     display: none;
   }
 }
+
+/* Check-in header: the sun rises once when the day is closed out (none with reduced motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .checkin-rise {
+    animation: checkin-rise 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+@keyframes checkin-rise {
+  from {
+    transform: translateY(52px);
+  }
+}

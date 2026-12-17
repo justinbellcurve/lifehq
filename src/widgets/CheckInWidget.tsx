@@ -1,110 +1,317 @@
 "use client";
 
-import { useState } from "react";
-import { useStored } from "@/lib/store";
-import { dayKey, useNow } from "@/lib/useNow";
+import { useId, useRef, useState, type FocusEvent } from "react";
+import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { SlidePanel, type SubView } from "@/components/SlidePanel";
+import {
+  cardPhase,
+  carryOver,
+  doneCount,
+  MAX_PRIORITIES,
+  needsFinish,
+  progressLine,
+  recap,
+  streak,
+  weekNumbers,
+  type Day,
+  type Phase,
+} from "@/lib/checkinModel";
+import { useNow } from "@/lib/useNow";
+import { addDays } from "@/lib/zoneTime";
+import { CloseOut } from "./checkin/CloseOut";
+import { DayDetail, HistoryList } from "./checkin/History";
+import { CheckInScene, dateLabel, PriorityToggle, Suns } from "./checkin/parts";
+import { deviceDay, useCheckins, useDraft } from "./checkin/useCheckins";
 
-type Gym = "" | "went" | "later" | "rest";
-interface CheckIn {
-  mood: number;
-  energy: number;
-  gym: Gym;
-  top3: string[];
-  savedAt?: string;
-}
-const EMPTY: CheckIn = { mood: 0, energy: 0, gym: "", top3: ["", "", ""] };
-const GYM_OPTIONS: [Gym, string][] = [
-  ["went", "Went"],
-  ["later", "Going later"],
-  ["rest", "Rest day"],
-];
+type Panel = { kind: "close"; date: string } | { kind: "history"; open?: string } | null;
 
-function Scale({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+const pad3 = (xs: string[]) => [...xs, "", "", ""].slice(0, MAX_PRIORITIES);
+const savedTexts = (d: Day | undefined) => (d?.legacy ? [] : (d?.morning?.priorities.map((p) => p.text) ?? []));
+
+function Header() {
   return (
-    <div className="grid flex-1 gap-1.5" role="group" aria-label={label}>
-      <span className="label">{label}</span>
-      <div className="flex gap-1.5">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button
-            key={n}
-            type="button"
-            className="btn flex-1"
-            aria-pressed={value === n}
-            onClick={() => onChange(value === n ? 0 : n)}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
+    <div className="relative flex h-32 items-start justify-between px-5 pt-[18px]">
+      <h2 className="font-display text-lg font-bold">Check-in</h2>
+      <WidgetSettingsButton />
     </div>
   );
 }
 
+/**
+ * The daily check-in card: in the morning "What matters today?" (up to three priorities), then those
+ * to tick off, "How did it go?" from 5 p.m. and "Close out the day" (a panel), then the day closed with
+ * a recap and this week's numbers. The day is this device's (a day ends at 3 a.m.); the card doesn't
+ * move on at 5 p.m. or 3 a.m. while someone is typing or has unsaved text.
+ */
 export function CheckInWidget() {
   const now = useNow();
-  const key = `checkin:${now ? dayKey(now) : "pending"}`;
-  const [saved, save] = useStored<CheckIn>(key);
-  const [draft, setDraft] = useState<CheckIn | null>(null);
-  const current = draft ?? saved ?? EMPTY;
-  const edit = (patch: Partial<CheckIn>) => setDraft({ ...current, ...patch });
+  const ci = useCheckins();
+  const formId = useId();
+  const openerRef = useRef<HTMLElement | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [editing, setEditing] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [rise, setRise] = useState(false);
+
+  // The clock's day and whether it's evening, held while someone is busy in the card.
+  const natural = now ? { date: deviceDay(now), evening: cardPhase(null, now.getHours(), now.getMinutes()) === "evening" } : null;
+  const [shown, setShown] = useState(natural);
+  const date = shown?.date ?? natural?.date ?? "";
+  const [morningDraft, setMorningDraft] = useDraft(date, "morning");
+  const today = ci.days[date];
+  const unsaved = !!morningDraft && morningDraft.join("\u0000") !== pad3(savedTexts(today)).join("\u0000") && morningDraft.some((t) => t.trim());
+  const busy = focused || unsaved;
+  if (natural && (!shown || (!busy && (shown.date !== natural.date || shown.evening !== natural.evening)))) {
+    setShown(natural);
+    if (shown && shown.date !== natural.date) setEditing(false);
+  }
+
+  if (!now || !shown) {
+    return (
+      <div className="relative flex min-h-64 flex-1 flex-col">
+        <Header />
+      </div>
+    );
+  }
+
+  const yesterday = addDays(date, -1);
+  const phase: Phase = today?.evening ? "closed" : shown.evening ? "evening" : today?.morning ? "day" : "morning";
+  const texts = morningDraft ?? pad3(savedTexts(today));
+  const offers = carryOver(ci.days[yesterday] ?? null, texts);
+  const showForm = phase === "morning" || editing;
+  const { suns, inARow } = streak(ci.statuses, date);
+  const week = weekNumbers(ci.days, date);
+  const finishYesterday = phase !== "closed" && needsFinish(ci.days[yesterday] ?? null);
+  const n = today?.morning?.priorities.length ?? 0;
+
+  const open = (p: Panel, el: HTMLElement) => {
+    openerRef.current = el;
+    setPanel(p);
+  };
+  const onBlur = (e: FocusEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+  };
+
+  const heading = showForm
+    ? editing
+      ? ["Change today’s priorities", "Up to three. Ticks stay with the ones you keep."]
+      : ["What matters today?", "Pick up to three. You’ll come back to them tonight."]
+    : phase === "closed"
+      ? ["That’s a full day.", recap(today!)]
+      : phase === "evening"
+        ? ["How did it go?", progressLine(today ?? null)]
+        : ["Today’s priorities", `${doneCount(today)} of ${n} done so far.`];
+
+  let sub: SubView | null = null;
+  let panelTitle = "Close out the day";
+  let panelBody = null;
+  if (panel?.kind === "close") {
+    panelTitle = panel.date === date ? "Close out the day" : `Close out ${dateLabel(panel.date)}`;
+    panelBody = (
+      <CloseOut
+        date={panel.date}
+        day={ci.days[panel.date] ?? null}
+        onTick={(id, done) => ci.tick(panel.date, id, done)}
+        onSave={(input) => {
+          ci.closeOut(panel.date, input);
+          if (panel.date === date) setRise(true);
+          setPanel(null);
+        }}
+      />
+    );
+  } else if (panel?.kind === "history") {
+    panelTitle = "History";
+    panelBody = <HistoryList days={Object.values(ci.days)} today={date} onOpen={(d) => setPanel({ kind: "history", open: d })} />;
+    const d = panel.open;
+    if (d) {
+      sub =
+        d === yesterday
+          ? {
+              key: `close:${d}`,
+              title: `Close out ${dateLabel(d)}`,
+              content: (
+                <CloseOut
+                  date={d}
+                  day={ci.days[d] ?? null}
+                  onTick={(id, done) => ci.tick(d, id, done)}
+                  onSave={(input) => {
+                    ci.closeOut(d, input);
+                    setPanel({ kind: "history" });
+                  }}
+                />
+              ),
+            }
+          : { key: `day:${d}`, title: dateLabel(d), content: ci.days[d] ? <DayDetail day={ci.days[d]} /> : null };
+    }
+  }
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save({ ...current, savedAt: new Date().toISOString() });
-        setDraft(null);
-      }}
+    <div
+      // Desktop: as tall as the tallest usual state (the morning form with one priority left from
+      // yesterday), so the grid doesn't jump between states.
+      className="relative flex flex-1 flex-col lg:min-h-[640px]"
+      data-phase={phase}
+      // Typing (a text field has focus) holds the card where it is.
+      onFocus={(e) => setFocused(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)}
+      onBlur={onBlur}
     >
-      <div className="flex flex-wrap gap-4">
-        <Scale label="Mood" value={current.mood} onChange={(mood) => edit({ mood })} />
-        <Scale label="Energy" value={current.energy} onChange={(energy) => edit({ energy })} />
+      <CheckInScene phase={phase} rise={rise} />
+      <Header />
+      <div className="relative grid gap-1 px-5 pt-5">
+        <p className="font-display text-[28px] leading-[34px] font-bold tracking-[-0.01em] sm:text-[32px] sm:leading-[38px]">{heading[0]}</p>
+        <p className="text-[15px] text-muted">{heading[1]}</p>
       </div>
-      <div className="grid gap-1.5" role="group" aria-label="Gym today">
-        <span className="label">Gym today</span>
-        <div className="flex flex-wrap gap-1.5">
-          {GYM_OPTIONS.map(([v, text]) => (
-            <button
-              key={v}
-              type="button"
-              className="btn"
-              aria-pressed={current.gym === v}
-              onClick={() => edit({ gym: current.gym === v ? "" : v })}
-            >
-              {text}
+
+      <div className="relative flex flex-1 flex-col gap-5 p-5">
+        {showForm && (
+          <form
+            id={formId}
+            className="grid gap-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!texts.some((t) => t.trim())) return;
+              ci.setPriorities(date, texts);
+              setMorningDraft(undefined);
+              setEditing(false);
+            }}
+          >
+            <div className="grid gap-2.5">
+              {texts.map((t, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <span aria-hidden="true" className="w-6 shrink-0 text-center font-display text-[22px] font-bold text-muted">
+                    {i + 1}
+                  </span>
+                  <input
+                    aria-label={`Priority ${i + 1}`}
+                    className="field min-h-[46px] min-w-0 flex-1"
+                    maxLength={120}
+                    placeholder={i === 2 ? "One more thing" : ""}
+                    value={t}
+                    onChange={(e) => setMorningDraft(texts.map((x, j) => (j === i ? e.target.value : x)))}
+                  />
+                </div>
+              ))}
+            </div>
+            {offers.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-dashed border-muted/70 py-2 pr-2 pl-3.5">
+                <span className="min-w-0 text-[15px]">
+                  Left from yesterday: <strong className="font-semibold">{p.text}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="btn min-h-11 px-3.5 py-2"
+                  disabled={!texts.some((x) => !x.trim())}
+                  aria-label={`Add “${p.text}” to today`}
+                  onClick={() => {
+                    const i = texts.findIndex((x) => !x.trim());
+                    if (i >= 0) setMorningDraft(texts.map((x, j) => (j === i ? p.text : x)));
+                  }}
+                >
+                  Add to today
+                </button>
+              </div>
+            ))}
+          </form>
+        )}
+
+        {!showForm && phase !== "closed" && n > 0 && (
+          <div className="grid gap-2">
+            <div role="group" aria-label="Today’s priorities" className="grid gap-2">
+              {today!.morning!.priorities.map((p) => (
+                <PriorityToggle key={p.id} text={p.text} done={!!p.done?.done} onToggle={() => ci.tick(date, p.id, !p.done?.done)} />
+              ))}
+            </div>
+            <button type="button" className="btn btn-ghost min-h-11 justify-self-start px-2 text-sm" onClick={() => setEditing(true)}>
+              Change priorities
             </button>
-          ))}
+          </div>
+        )}
+
+        {phase === "closed" && (
+          <section className="grid gap-3" aria-label="This week so far">
+            <span className="label">This week so far</span>
+            <div className="flex flex-wrap gap-x-3 gap-y-4">
+              {[
+                [week.set ? `${week.finished} of ${week.set}` : "0", "priorities finished"],
+                [String(week.gym), week.gym === 1 ? "gym visit" : "gym visits"],
+                [week.mood === null ? "–" : week.mood.toFixed(1), "average mood"],
+              ].map(([v, l]) => (
+                <div key={l} className="flex flex-[1_1_88px] flex-col gap-1">
+                  <span className="font-display text-[28px] leading-8 font-bold">{v}</span>
+                  <span className="text-[15px] text-muted">{l}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {finishYesterday && (
+          <button
+            type="button"
+            className="-my-3 inline-flex min-h-11 cursor-pointer items-center self-start text-sm font-medium text-accent underline underline-offset-2"
+            onClick={(e) => open({ kind: "close", date: yesterday }, e.currentTarget)}
+          >
+            Finish yesterday
+          </button>
+        )}
+
+        <div className="mt-auto flex flex-col items-stretch gap-x-8 gap-y-5 border-t border-line pt-[18px] sm:flex-row sm:items-end sm:justify-between">
+          <div className="sm:max-w-[440px] sm:flex-[0_1_440px]">
+            <Suns suns={suns} inARow={inARow} />
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {showForm ? (
+              <>
+                {editing && (
+                  <button
+                    type="button"
+                    className="btn min-h-11"
+                    onClick={() => {
+                      setEditing(false);
+                      setMorningDraft(undefined);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button type="submit" form={formId} className="btn btn-primary min-h-11" disabled={!texts.some((t) => t.trim())}>
+                  {editing ? "Save" : "Set my day"}
+                </button>
+              </>
+            ) : phase === "closed" ? (
+              <>
+                <button type="button" className="btn min-h-11" onClick={(e) => open({ kind: "close", date }, e.currentTarget)}>
+                  Edit
+                </button>
+                <button type="button" className="btn min-h-11" onClick={(e) => open({ kind: "history" }, e.currentTarget)}>
+                  See history
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className={phase === "evening" ? "btn btn-primary min-h-11" : "btn min-h-11"}
+                onClick={(e) => open({ kind: "close", date }, e.currentTarget)}
+              >
+                Close out the day
+              </button>
+            )}
+          </div>
         </div>
       </div>
-      <div className="grid gap-1.5">
-        <span className="label">Top 3 for today</span>
-        {current.top3.map((t, i) => (
-          <input
-            key={i}
-            id={`top3-${i}`}
-            className="field"
-            placeholder={`Priority ${i + 1}`}
-            value={t}
-            onChange={(e) => {
-              const top3 = [...current.top3];
-              top3[i] = e.target.value;
-              edit({ top3 });
-            }}
-          />
-        ))}
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <span className="label">
-          {saved?.savedAt
-            ? `Saved ${new Date(saved.savedAt).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}`
-            : "Not checked in yet"}
-          {draft ? " · unsaved changes" : ""}
-        </span>
-        <button type="submit" className="btn btn-primary" disabled={!now}>
-          {saved ? "Update check-in" : "Save check-in"}
-        </button>
-      </div>
-    </form>
+
+      <SlidePanel
+        open={!!panel}
+        onClose={() => setPanel(null)}
+        title={panelTitle}
+        closeLabel={`Close ${panelTitle.toLowerCase()}`}
+        returnFocusRef={openerRef}
+        sub={sub}
+        onBack={() => setPanel({ kind: "history" })}
+        mainKey={panel?.kind === "close" ? `close:${panel.date}` : "history"}
+      >
+        {panelBody}
+      </SlidePanel>
+    </div>
   );
 }

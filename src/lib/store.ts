@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { getServerSyncState, getSyncState, readRaw, subscribeKey, subscribeSync, update, write } from "./sync";
+import { getServerSyncState, getSyncState, keysWithPrefix, readRaw, subscribeAny, subscribeKey, subscribeSync, update, write } from "./sync";
 
 /*
  * Key-value store for widget data. Widgets only ever call useStored().
@@ -33,6 +33,33 @@ export function useStored<T>(key: string): [T | null, (v: T | null) => void] {
   );
   return [value, (v) => write(key, v)];
 }
+
+const prefixCache = new Map<string, { sig: string; value: Record<string, unknown> }>();
+
+/**
+ * Every stored value whose key starts with `prefix`, by key (e.g. all `checkin:` days). Re-renders when
+ * any of them changes. Empty on the server.
+ */
+export function useStoredPrefix<T>(prefix: string): Record<string, T> {
+  return useSyncExternalStore(
+    subscribeAny,
+    () => {
+      const keys = keysWithPrefix(prefix).sort();
+      const sig = keys.map((k) => `${k}\u0000${readRaw(k)}`).join("\u0001");
+      const hit = prefixCache.get(prefix);
+      if (hit && hit.sig === sig) return hit.value as Record<string, T>;
+      const value: Record<string, unknown> = {};
+      for (const k of keys) {
+        const v = read<T>(k);
+        if (v !== null) value[k] = v;
+      }
+      prefixCache.set(prefix, { sig, value });
+      return value as Record<string, T>;
+    },
+    () => EMPTY as Record<string, T>,
+  );
+}
+const EMPTY: Record<string, unknown> = {};
 
 /** The latest stored value, outside React (e.g. in an async callback). */
 export const readStored = <T,>(key: string) => read<T>(key);

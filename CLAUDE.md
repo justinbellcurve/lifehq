@@ -48,7 +48,11 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 - `src/lib/store.ts`: `useStored(key)` is the only way widgets persist data. Each key is one row in Supabase
   `user_data` (migration in `supabase/migrations/`), synced by `src/lib/sync.ts`: localStorage is the offline
   cache, Realtime + refetch on focus keep devices in step, last write wins on `updated_at`, and first sign-in
-  uploads local keys insert-only (never overwriting cloud rows). Without the env vars it runs local-only.
+  uploads local keys insert-only (never overwriting cloud rows). Exception: keys with a merge in `sync.ts` `MERGES`
+  (`checkin:`) are merged part by part (`src/lib/syncMerge.ts` `resolveRemote`, tested): their cloud rows are pulled
+  and merged before each push, whichever side is newer, and written back (with a time newer than the cloud row, for
+  the keep-newest trigger) only when the result differs. Edit with `updateStored` (the latest value), never a
+  render's copy. `useStoredPrefix(prefix)` reads every key with a prefix. Without the env vars it runs local-only.
 - Auth: `src/components/auth/` (sign-in gate, header sync status, Sign out panel). Email + password, one account
   made in the dashboard, sign-ups off. Client uses `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`
   (a publishable `sb_publishable_` key); never a secret / service_role key.
@@ -296,6 +300,24 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   doesn't skip Saturday); evening nudge = today's evening part not done. Each kind and channel keeps the date it was
   last sent for and skips when today is the same or earlier (no 20-hour rule: Toronto 7 p.m. → Madrid 7 p.m. next day
   is 18 h). A channel/time changed after today's time waits for the next one. `describeReminders`: the summary line.
+- Check-in (`src/widgets/CheckInWidget.tsx`, bleed, title "Check-in"; parts in `src/widgets/checkin/`; pure logic in
+  `src/lib/checkinModel.ts`, tested in `checkin.test.ts`): one synced key per day, `checkin:<YYYY-MM-DD>`, the LifeHQ
+  day on the device that saved it (its own zone, never the profile's: kept on Toronto in Madrid, 8 a.m. there is 2 a.m.
+  in Toronto); a day ends at 3:00 a.m. `{ v: 2, morning?: { at, priorities: [{ id, text, done?: { done, at } }] },
+  evening?: { at, mood?, energy?, gym?: went|rest|skipped, line?, gotDone? } }`. Older `{ mood, energy, gym, top3,
+  savedAt }` read as both parts (`readDay`), rewritten only when that day is edited (`editable`); their top 3 are never
+  offered again or counted as finished. `mergeCheckIn`: newer morning, newer evening, per priority the newer tick.
+  Card states (`cardPhase`): morning ("What matters today?", up to three, "Left from yesterday … Add to today", never
+  added by itself), day (tick off, saved at once; "Change priorities"), evening from 5 p.m. ("How did it go?", Close
+  out primary; with no priorities the panel asks "What did you get done?"), closed ("That's a full day.", `recap`,
+  `weekNumbers` Monday to today, Edit, See history). It holds its day and evening/not while a text field has focus or
+  there's unsaved morning text. "Finish yesterday" when yesterday was set but not closed. Streak: 14 suns (top half
+  set, bottom closed, today underlined; a day counts with either half; today never breaks it), each sun labelled for
+  screen readers. Close out (SlidePanel): ticks, Mood/Energy 1–5 (press again to clear), Gym, one line, all optional;
+  unsaved answers stay on the device (`lifehq-checkin-draft:<date>`, not synced) until "Save and finish". History:
+  past days newest first, read only, except yesterday (opens Close out). `CheckInScene`: sky and hills stretch, the
+  sun sits at 72% (low in the morning, setting in the evening, with rays when closed; `.checkin-rise` once on close,
+  none with reduced motion). Desktop min height 640 px so the grid doesn't jump. Reminders read it through `dayStatus`.
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
