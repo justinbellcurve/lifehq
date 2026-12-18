@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkFeedUrl, isPublicAddress } from "./netAddress.ts";
-import { buildStories, cutAtWord, filterStories, parseFeed, parseFeedTime, sameStory, stripHtml, timeAgo, type SourceFeed } from "./newsModel.ts";
+import { buildStories, cutAtWord, displayImage, filterStories, parseFeed, parseFeedTime, sameStory, stripHtml, timeAgo, type SourceFeed } from "./newsModel.ts";
 import { addCustom, chosenTopics, customId, NEWS_OUTLETS, readNewsSettings, SECTION_BY_ID, toggleSection } from "./newsSources.ts";
 
 const RSS = `<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Example Daily &amp; Co</title>
@@ -26,7 +26,7 @@ describe("parsing", () => {
     assert.equal(it0.title, "Council approves new bike lanes on Example Street");
     assert.equal(it0.summary, "The vote was 7–2.");
     assert.equal(it0.time, Date.parse("2026-12-17T19:00:00Z"));
-    assert.equal(it0.image, "https://img.example.com/a.jpg", "media:content only, never an <img> from the summary");
+    assert.equal(it0.image, "https://img.example.com/a.jpg", "media:content comes before an <img> in the summary");
   });
   it("Atom and RDF", () => {
     const a = parseFeed(ATOM).items[0];
@@ -43,6 +43,28 @@ describe("parsing", () => {
     const cut = cutAtWord(long, 50);
     assert.ok(cut.endsWith("word…") && cut.length <= 51, cut);
     assert.equal(cutAtWord("short", 50), "short");
+  });
+});
+
+describe("images (from the feed only)", () => {
+  const img = (inner: string) => parseFeed(`<rss><channel><item><title>T</title><link>https://x.example/1</link>${inner}</item></channel></rss>`).items[0].image;
+  it("each source, in order", () => {
+    assert.equal(img(`<media:thumbnail url="https://i.example/t.jpg"/>`), "https://i.example/t.jpg");
+    assert.equal(img(`<media:thumbnail url="https://i.example/t.jpg"/><media:content url="https://i.example/c.jpg" medium="image"/>`), "https://i.example/c.jpg");
+    assert.equal(img(`<enclosure url="https://i.example/e.png" type="image/png" length="1"/>`), "https://i.example/e.png");
+    assert.equal(img(`<enclosure url="https://i.example/a.mp3" type="audio/mpeg"/>`), undefined, "not an image");
+  });
+  it("CBC: the first <img> in the summary HTML", () => {
+    assert.equal(img(`<description><![CDATA[<img src='https://i.example/cbc.jpg' alt='x' width='460' title='y' height='259' />  <p>Text</p>]]></description>`), "https://i.example/cbc.jpg");
+    assert.equal(img(`<description>&lt;img src="https://i.example/esc.jpg"&gt; Text</description>`), "https://i.example/esc.jpg", "escaped HTML");
+  });
+  it("skips tracking pixels, upgrades http, none when there is none", () => {
+    assert.equal(img(`<description><![CDATA[<img src="https://t.example/p.gif" width="1" height="1"><img src="https://i.example/real.jpg">]]></description>`), "https://i.example/real.jpg");
+    assert.equal(img(`<media:content url="http://i.example/c.jpg" medium="image"/>`), "http://i.example/c.jpg");
+    assert.equal(displayImage("http://i.example/c.jpg", "https:"), "https://i.example/c.jpg", "upgraded on an https page");
+    assert.equal(displayImage("http://i.example/c.jpg", "http:"), "http://i.example/c.jpg");
+    assert.equal(img(`<description>Just text</description>`), undefined);
+    assert.equal(img(`<description><![CDATA[<img src="javascript:alert(1)">]]></description>`), undefined);
   });
 });
 

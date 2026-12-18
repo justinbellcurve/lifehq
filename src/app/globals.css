@@ -500,3 +500,26 @@ html:has(.slide-panel[open]) {
     transform: translateY(52px);
   }
 }
+
+/* News scene: the coffee's steam drifts up and fades (none with reduced motion, none in thumbnails). */
+.news-steam {
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .news-steam {
+    animation: news-steam 3.6s ease-in-out infinite;
+  }
+}
+@keyframes news-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  40% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}

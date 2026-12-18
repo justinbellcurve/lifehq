@@ -20,6 +20,10 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   one-line `description` and `Icon` (the widget lists), width (`full | wide | half | third` on a 12-column grid),
   optional `Settings` (the widget's own settings, e.g. Trip's home airports) and `fixed` (the greeting: always
   first, never moved or removed, as it holds the menu).
+- Every widget has its own original illustrated scene, drawn in code in the LifeHQ colours (forest, teal, sun),
+  with light and dark versions (like `WeatherScene`, `CheckInScene`, the transit scenes, `NewsScene`): it fills the
+  empty state and is the card's header band (title and pencil on it, text AA). Never a plain card; a new widget
+  includes its scene from the start. No logos, wordmarks or real brands in the art; motion stops with reduced motion.
 - Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else: it shows up at the
   end of everyone's dashboard, and in Menu > Widget settings with Hide on mobile and Remove widget for free. A widget's root should grow (`flex-1`): cards in a row share its height.
 - `src/components/Dashboard.tsx` renders the desktop "wall" grid and phone "glance" layout, plus edit mode (hold a
@@ -329,8 +333,9 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   "utc-mislabelled", UTC written with -0400, so the offset is ignored); a time still > 10 min ahead is shown as now
   (fallback only). Headlines are shown exactly as the feed has them (entities decoded, whitespace collapsed), never
   rewritten: card = headline only; panel = the feed's summary (HTML removed, cut at a word with "…") and the link.
-  Articles are never fetched or copied; an image only when the feed names one (media:content/thumbnail, image
-  enclosure), hotlinked. Pure logic in `src/lib/newsModel.ts` (`parseFeed` RSS/Atom/RDF, `buildStories`: same link
+  Articles are never fetched or copied. Images come from the feed only (`itemImage`: media:content, media:thumbnail,
+  an image enclosure, then the first `<img>` in the summary HTML, as CBC has it, read before stripping; 1×1 tracking
+  pixels skipped), hotlinked with no referrer, never stored; http is upgraded on an https page (`displayImage`). Pure logic in `src/lib/newsModel.ts` (`parseFeed` RSS/Atom/RDF, `buildStories`: same link
   once, same story across outlets once with "Also in" (most words shared, within 48 h; the first to publish leads),
   `filterStories`, `timeAgo`), tested in `news.test.ts`. Server: `src/lib/server/news.ts` (`loadFeed`, `use cache`
   ~15 min per feed, failures 1 min; all feeds at once, a failure never blocks the others and is named in `failed`),
@@ -342,9 +347,15 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   fixture and lets only that origin through. Settings: synced `news` key `{ v: 1, sections, custom: [{ id, url, name
   }] }`; empty → "No news yet" + "Add sources" (outlets grouped Canada / International, each expands to its sections,
   ticks save at once); the pencil has the same list plus "Add a feed by URL" (checked on the server, its name shown,
-  then Add). Card: topic chips (All + the topics chosen, a `ScrollRow`), the newest 6 (source · how long ago ·
-  headline, 3 lines max, new tab, noopener), failed sources named, More → `NewsPanel` (search, topic and source
-  filters). Opened headlines are dimmed, on this device only (`lifehq-news-read`, not synced).
+  then Add). Card (bleed): a 128px band of `NewsScene` with the title and pencil, topic chips (All + the topics
+  chosen, a `ScrollRow`), the newest 5 (source · how long ago · headline, 3 lines max, new tab, noopener; `Thumb` on
+  the right, 64px on phones, 72px from sm), failed sources named, More → `NewsPanel` (search, topic and source
+  filters; 64px thumbnails). Empty: the scene fills the card, "No news yet" and "Add sources" on its sky. Opened
+  headlines are dimmed, on this device only (`lifehq-news-read`, not synced). `NewsScene`
+  (`src/widgets/news/NewsScene.tsx`): a windowsill at sunrise with a folded newspaper, an open book and a coffee cup
+  (no logos or paper names); sky, hills and sill stretch, the sun and still life keep their shape, anchored right;
+  the steam drifts (`.news-steam`, none with reduced motion). No image, or one that fails: `SceneTile`, a crop of
+  the same scene (still), the thumbnail's size, so rows stay even. Text on the scene is AA in both themes (checked).
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn

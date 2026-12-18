@@ -67,6 +67,7 @@ export const widgets: WidgetDefinition[] = [
     description: "Headlines from the outlets you choose, linking to their sites.",
     Icon: NewspaperIcon,
     size: "half",
+    bleed: true,
     Component: NewsWidget,
     Settings: NewsSettings,
   },

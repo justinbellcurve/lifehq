@@ -5,11 +5,16 @@ import { SlidePanel } from "@/components/SlidePanel";
 import { markRead, useReadStories } from "@/lib/news";
 import { filterStories, timeAgo, type Story } from "@/lib/newsModel";
 import { TOPIC_LABELS, type Topic } from "@/lib/newsSources";
+import { Thumb } from "./Thumb";
 
-/** One headline: source · how long ago, the headline exactly as published, linking out (new tab). */
+/**
+ * One headline: source · how long ago, the headline exactly as published, linking out (new tab), and
+ * its thumbnail on the right. `summary` (the panel): the feed's summary and "also in" links too.
+ */
 export function StoryLink({ story, now, read, summary = false }: { story: Story; now: number; read: boolean; summary?: boolean }) {
   return (
-    <article className={`grid gap-1 ${read ? "opacity-70" : ""}`} data-read={read || undefined}>
+    <article className={`flex items-start gap-3 ${read ? "opacity-70" : ""}`} data-read={read || undefined}>
+      <div className="grid min-w-0 flex-1 gap-1">
       <p className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
         <span className="truncate font-medium">{story.source}</span>
         {story.time !== null && (
@@ -52,6 +57,8 @@ export function StoryLink({ story, now, read, summary = false }: { story: Story;
           ))}
         </p>
       )}
+      </div>
+      <Thumb src={story.image} size={summary ? "panel" : "card"} />
     </article>
   );
 }
@@ -129,15 +136,8 @@ export function NewsPanel({
         {shown.length ? (
           <ul className="grid divide-y divide-line" aria-label="Headlines">
             {shown.map((s) => (
-              <li key={s.id} className="flex gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <StoryLink story={s} now={now} read={read.has(s.id)} summary />
-                </div>
-                {s.image && (
-                  // The feed's own image, hotlinked (never stored).
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={s.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="mt-5 size-16 shrink-0 rounded-lg bg-sunk object-cover" />
-                )}
+              <li key={s.id} className="py-3">
+                <StoryLink story={s} now={now} read={read.has(s.id)} summary />
               </li>
             ))}
           </ul>

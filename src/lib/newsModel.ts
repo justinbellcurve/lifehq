@@ -109,16 +109,40 @@ export function parseFeedTime(raw: string | null, fix?: TimeFix): number | null 
   return Number.isFinite(t) ? t : null;
 }
 
-function itemImage(block: string): string | undefined {
-  for (const m of block.matchAll(/<media:(content|thumbnail)\b[^>]*>/gi)) {
-    const url = httpUrl(attr(m[0], "url"));
-    const type = attr(m[0], "type") ?? "";
-    const medium = attr(m[0], "medium") ?? "";
-    if (url && (m[1].toLowerCase() === "thumbnail" || medium === "image" || type.startsWith("image/") || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(url))) return url;
+const imageUrl = httpUrl;
+
+/** The image URL to show on a page: on https, http is upgraded (it would be blocked as mixed content). */
+export const displayImage = (url: string, pageProtocol: string) => (pageProtocol === "https:" ? url.replace(/^http:/i, "https:") : url);
+const isPixel = (el: string, url: string) =>
+  attr(el, "width") === "1" || attr(el, "height") === "1" || /(pixel|beacon|spacer|tracking)[^/]*\.(gif|png)|\/(pixel|beacon)\b/i.test(url);
+
+/**
+ * The item's image, from the feed only (the article is never fetched): media:content (an image),
+ * media:thumbnail, an image enclosure, then the first <img> in the summary HTML (CBC puts it there),
+ * read before the HTML is stripped. Tracking pixels are skipped.
+ */
+export function itemImage(block: string, rawSummary: string | null = null): string | undefined {
+  const media = [...block.matchAll(/<media:(content|thumbnail)\b[^>]*>/gi)];
+  for (const kind of ["content", "thumbnail"]) {
+    for (const m of media) {
+      if (m[1].toLowerCase() !== kind) continue;
+      const url = imageUrl(attr(m[0], "url"));
+      const type = attr(m[0], "type") ?? "";
+      const medium = attr(m[0], "medium") ?? "";
+      const isImage = kind === "thumbnail" || medium === "image" || type.startsWith("image/") || /\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(url ?? "");
+      if (url && isImage && !isPixel(m[0], url)) return url;
+    }
   }
   for (const m of block.matchAll(/<enclosure\b[^>]*>/gi)) {
-    const url = httpUrl(attr(m[0], "url"));
-    if (url && (attr(m[0], "type") ?? "").startsWith("image/")) return url;
+    const url = imageUrl(attr(m[0], "url"));
+    if (url && (attr(m[0], "type") ?? "").startsWith("image/") && !isPixel(m[0], url)) return url;
+  }
+  if (rawSummary) {
+    const html = decodeEntities(unwrapCdata(rawSummary));
+    for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
+      const url = imageUrl(attr(m[0], "src"));
+      if (url && !isPixel(m[0], url)) return url;
+    }
   }
   return undefined;
 }
@@ -156,12 +180,13 @@ export function parseFeed(xml: string, fix?: TimeFix): ParsedFeed {
     if (!headline || !link) continue;
     const rawSummary = tag(block, ["description", "summary", "content"]);
     const summary = rawSummary ? cutAtWord(stripHtml(rawSummary)) : "";
+    const image = itemImage(block, rawSummary);
     items.push({
       title: headline,
       link,
       ...(summary ? { summary } : {}),
       time: parseFeedTime(tag(block, ["pubDate", "published", "updated", "dc:date"]), fix),
-      ...(itemImage(block) ? { image: itemImage(block) } : {}),
+      ...(image ? { image } : {}),
     });
   }
   return { title, items };
