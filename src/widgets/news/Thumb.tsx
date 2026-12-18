@@ -5,7 +5,7 @@ import { displayImage } from "@/lib/newsModel";
 import { SceneTile } from "./NewsScene";
 
 /** Card: 64px on phones, 72px from sm up. Panel: 64px. --k scales the scene crop to the box (size / 100px). */
-const SIZES = { card: "size-16 [--k:0.64] sm:size-[72px] sm:[--k:0.72]", panel: "size-16 [--k:0.64]" };
+const SIZES = { card: "size-16 [--k:0.64] @sm:size-[72px] @sm:[--k:0.72]", panel: "size-16 [--k:0.64]" };
 
 /**
  * A headline's picture: the feed's own image, hotlinked (never stored), square, cropped to fill,

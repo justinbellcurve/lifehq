@@ -15,7 +15,7 @@ export function StoryLink({ story, now, read, summary = false }: { story: Story;
   return (
     <article className={`flex items-start gap-3 ${read ? "opacity-70" : ""}`} data-read={read || undefined}>
       <div className="grid min-w-0 flex-1 gap-1">
-      <p className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+      <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
         <span className="truncate font-medium">{story.source}</span>
         {story.time !== null && (
           <>

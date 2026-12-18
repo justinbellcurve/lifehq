@@ -19,20 +19,23 @@ export function useDashboardLayout() {
   const layout = useMemo(() => resolveLayout(saved, IDS), [saved]);
   const waiting = !saved && !ready && status !== "offline" && status !== "error";
 
-  // Every write goes through here with all three lists, so none is ever dropped.
-  const save = (l: SavedLayout) => setSaved({ order: [...l.order], hidden: [...l.hidden], phoneHidden: [...l.phoneHidden] });
+  // Every write goes through here with all three lists and the widths, so none is ever dropped.
+  const save = (l: SavedLayout) =>
+    setSaved({ order: [...l.order], hidden: [...l.hidden], phoneHidden: [...l.phoneHidden], ...(l.widths && Object.keys(l.widths).length ? { widths: { ...l.widths } } : {}) });
   return {
     ...layout,
     waiting,
     save,
     /** The layout as saved (for Undo). */
-    snapshot: (): SavedLayout => ({ order: layout.order, hidden: layout.hidden, phoneHidden: layout.phoneHidden }),
+    snapshot: (): SavedLayout => ({ order: layout.order, hidden: layout.hidden, phoneHidden: layout.phoneHidden, widths: layout.widths }),
     /** Order only (a drag or keyboard move ended). */
     saveOrder: (order: string[]) => save({ ...layout, order }),
+    /** Desktop widths (a narrower/wider step): every shown widget's chosen width. */
+    saveWidths: (widths: Record<string, number>) => save({ ...layout, widths: { ...layout.widths, ...widths } }),
     remove: (id: string) => save(hideWidget(layout, id)),
     add: (id: string) => save(showWidget(layout, id)),
     setPhoneHidden: (id: string, off: boolean) => save(setPhoneHidden(layout, id, off)),
-    reset: () => save({ order: [...IDS], hidden: [], phoneHidden: [] }),
+    reset: () => save({ order: [...IDS], hidden: [], phoneHidden: [] }),  // widths cleared: the defaults
   };
 }
 

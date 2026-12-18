@@ -17,7 +17,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 
 ## How the code is organized
 - `src/widgets/` holds one client component per module. `registry.ts` is the home screen's default: order, title,
-  one-line `description` and `Icon` (the widget lists), width (`full | wide | half | third` on a 12-column grid),
+  one-line `description` and `Icon` (the widget lists), `width: { min, def }` (desktop columns of 12: 3, 6, 9 or 12 = 25–100%),
   optional `Settings` (the widget's own settings, e.g. Trip's home airports) and `fixed` (the greeting: always
   first, never moved or removed, as it holds the menu).
 - Every widget has its own original illustrated scene, drawn in code in the LifeHQ colours (forest, teal, sun),
@@ -31,15 +31,30 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   sits higher). Never below 44px tap targets or smaller text; compact, never drop information.
 - Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else: it shows up at the
   end of everyone's dashboard, and in Menu > Widget settings with Hide on mobile and Remove widget for free. A widget's root should grow (`flex-1`): cards in a row share its height.
+- Widths (desktop only; below lg every widget is full width): check-in min 50% (default 75%), weather 25% (25%),
+  trip 50% (50%), My teams, Transit and News 25% (50%). Each card is a `@container` (the Tile's section) and lays
+  itself out by its own width, never the viewport's: use container variants (`@sm:`, `@max-xs:`), not `sm:`/`lg:`,
+  inside a widget. Under 20rem (a 25% card) it's phone-like and stacks rather than cuts: GO's destination goes under
+  its time, weather's icon above the city, headers wrap the badge/label and buttons under the title, and `.truncate`
+  text wraps (`globals.css`); inside a card a grid's one column is `minmax(0, 1fr)` (`.tile-body`), so a long name
+  never widens it. Test a widget at every width it allows, at 1024 (25% is ~230px) and 1440.
+  `src/lib/widths.ts` (pure, tested): `chosenWidths` (saved, never under min, else default), `pack` (rows in order;
+  a widget that doesn't fit starts the next row; a short row grows its widgets from the right, 25% at a time, so every
+  row is 100% with no gap), `narrower` (the freed 25% to the right neighbour, else the left; alone in its row, the
+  next widget moves up only if it fits at its width, else null = disabled) and `wider` (from the right neighbour, else
+  the left, if above its min; else the row's last widget moves down). Chosen widths are kept wherever they fit (a
+  cascade, a drag, a removal only changes how rows fill). Pencil row: "Make narrower" / "Make wider" (`WidgetSettingsButton`,
+  44px, lg only, shown on card hover or focus-within, always on touch-only screens, disabled at the limits, gone in
+  edit mode), each step saved with an Undo toast.
 - `src/components/Dashboard.tsx` renders the desktop "wall" grid and phone "glance" layout, plus edit mode (hold a
   widget ~500 ms or "Edit dashboard"; Done/Esc): drag to reorder (dnd-kit core + sortable, order shown live and saved
   on drop; arrow keys move a focused widget), minus to remove with Undo, "Add widget" panel. Removing only hides a
   widget, never its data. `src/lib/dashboard.ts` (pure): `resolveLayout` (saved order/hidden/phoneHidden vs the
-  registry: unknown ids dropped, new ones appended, a missing `phoneHidden` = none), `packRows` (rows of 12; a short
-  row's widgets are widened to fill), `moveAmong` (a phone reorder keeps widgets hidden on mobile in place),
+  registry: unknown ids dropped, new ones appended, a missing `phoneHidden` = none), `moveAmong` (a phone reorder keeps widgets hidden on mobile in place),
   `hideWidget`/`showWidget` (both clear that widget's Hide on mobile), `setPhoneHidden`. The layout is the synced
-  `dashboard` key `{ order, hidden, phoneHidden }`; every write goes through `useDashboardLayout().save` with all
-  three (Undo restores a `snapshot()`; Reset clears them). It waits for the first pull instead of flashing the
+  `dashboard` key `{ order, hidden, phoneHidden, widths? }` (widths: id → columns; old layouts have none = defaults);
+  every write goes through `useDashboardLayout().save` with all of them (Undo restores a `snapshot()`; Reset clears
+  them, widths too). It waits for the first pull instead of flashing the
   default. Below lg the Dashboard leaves out `phoneHidden` widgets; if that's all of them it says so and links to
   Widget settings (`openMenuAt("widgets")`).
 - Menu > Widget settings (`src/components/dashboard/WidgetList.tsx`): the dashboard's widgets in order (a "Hidden

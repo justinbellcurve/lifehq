@@ -105,10 +105,11 @@ export function SportsWidget() {
           <TeamBackdrop key={teamKey(t)} team={t} className={`${CARD_FADE} ${t === team ? "opacity-100" : "opacity-0"}`} />
         ))}
         <div className="relative flex flex-1 flex-col p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-bold">My teams</h2>
+          {/* A narrow card (25% on desktop) puts the label and buttons under the title. */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h2 className="font-display text-lg font-bold whitespace-nowrap">My teams</h2>
             {/* The league label, then the settings pencil beside it. */}
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="ml-auto flex shrink-0 items-center gap-3">
               {team && <span className="label">{leagueOf(team.league).short}</span>}
               <WidgetSettingsButton />
             </div>

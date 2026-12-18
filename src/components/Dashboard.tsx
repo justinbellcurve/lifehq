@@ -27,12 +27,14 @@ import { GridIcon, MinusIcon, PlusIcon } from "@/components/icons";
 import { openMenuAt } from "@/components/menu/menuNav";
 import { SlidePanel } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
-import { moveAmong, packRows, type SavedLayout } from "@/lib/dashboard";
-import { widgetById, widgets } from "@/widgets/registry";
+import { moveAmong, type SavedLayout } from "@/lib/dashboard";
+import { chosenWidths, narrower, pack, wider } from "@/lib/widths";
+import { widgetById, widgets, widthSpec } from "@/widgets/registry";
 import type { WidgetDefinition } from "@/widgets/types";
 
 /*
- * Desktop "wall": a 12-column grid; each row is packed and widened to full width (packRows), and the
+ * Desktop "wall": a 12-column grid; each widget at its chosen width (25–100%, the arrows by the pencil),
+ * rows packed to 100% (widths.ts), and the
  * widgets in a row share its height. Phone "glance": one column at natural heights, without the
  * widgets hidden on mobile (Menu > Widget settings). Edit mode (hold a widget, or "Edit dashboard"): drag to reorder, minus to remove (Undo),
  * Add widget for the rest. The greeting stays first: it holds the menu.
@@ -76,7 +78,26 @@ export function Dashboard() {
   // The ones this screen shows (the phone leaves out widgets hidden on mobile, which keep their place).
   const visible = desktop ? shown : shown.filter((w) => !phoneHidden.has(w.id));
   const visibleIds = visible.map((w) => w.id);
-  const spans = new Map(packRows(shown).map((p) => [p.item.id, p.span]));
+  // Desktop widths: each widget's chosen width (saved, else its default), packed into full rows. A
+  // drag keeps every chosen width; only the rows' fill changes.
+  const shownIds = shown.map((w) => w.id);
+  const chosen = chosenWidths(shownIds, layout.widths, widthSpec);
+  const spans = new Map(pack(shownIds, chosen).map((p) => [p.id, p.cols]));
+  const [resized, setResized] = useState<{ id: string; message: string; before: SavedLayout } | null>(null);
+
+  /** One step narrower or wider (desktop), saved at once, with Undo. Null when it can't. */
+  function resizer(w: WidgetDefinition, dir: "narrower" | "wider") {
+    const r = (dir === "narrower" ? narrower : wider)(shownIds, chosen, widthSpec, w.id);
+    if (!r) return null;
+    return () => {
+      const before = layout.snapshot();
+      layout.saveWidths(r.widths);
+      const pct = (r.placed.find((p) => p.id === w.id)!.cols / 12) * 100;
+      const message = `${w.title} is ${pct}% wide`;
+      setResized({ id: `${w.id}-${Date.now()}`, message, before });
+      setSaid(message);
+    };
+  }
 
   const sensors = useSensors(useSensor(MouseSensor, MOUSE), useSensor(TouchSensor, TOUCH));
 
@@ -228,6 +249,8 @@ export function Dashboard() {
                 widget={w}
                 phoneHidden={phoneHidden.has(w.id)}
                 span={spans.get(w.id) ?? 12}
+                narrow={desktop && !editing ? resizer(w, "narrower") : null}
+                widen={desktop && !editing ? resizer(w, "wider") : null}
                 editing={editing}
                 dragging={w.id === activeId}
                 helpId={helpId}
@@ -290,6 +313,18 @@ export function Dashboard() {
         <AddWidgetList />
       </SlidePanel>
 
+      {resized && (
+        <Toast
+          id={resized.id}
+          message={resized.message}
+          actionLabel="Undo"
+          onAction={() => {
+            layout.save(resized.before);
+            setResized(null);
+          }}
+          onDismiss={() => setResized(null)}
+        />
+      )}
       {removed && (
         <Toast
           id={removed.widget.id}
@@ -312,6 +347,9 @@ interface TileProps {
   /** Left out of the phone view (still on desktop). */
   phoneHidden: boolean;
   span: number;
+  /** One step narrower / wider on desktop; null at the widget's limit (the arrow is disabled) or below lg. */
+  narrow: (() => void) | null;
+  widen: (() => void) | null;
   editing: boolean;
   dragging: boolean;
   helpId: string;
@@ -321,11 +359,16 @@ interface TileProps {
 }
 
 /** One widget's card. In edit mode its content is inert; the card is the drag handle. */
-function Tile({ widget, phoneHidden, span, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
+function Tile({ widget, phoneHidden, span, narrow, widen, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
   const { id, title, bleed, Component } = widget;
   const { setNodeRef, listeners } = useSortable({ id, disabled: !editing });
   const hold = useHold(onHold, !editing);
-  const tileContext = useMemo(() => ({ id, title, editing }), [id, title, editing]);
+  const resize = useLatest({ narrow, widen });
+  const canNarrow = !!narrow, canWiden = !!widen;
+  const tileContext = useMemo(
+    () => ({ id, title, editing, resize: { canNarrow, canWiden, narrow: () => resize.current.narrow?.(), widen: () => resize.current.widen?.() } }),
+    [id, title, editing, canNarrow, canWiden, resize],
+  );
 
   // Bleed cards clip their content on the inner box, so the remove button can sit over the corner.
   const card = bleed ? "card p-0" : "card";
@@ -335,7 +378,8 @@ function Tile({ widget, phoneHidden, span, editing, dragging, helpId, onHold, on
       data-widget={id}
       aria-label={title}
       style={{ "--span": span } as CSSProperties}
-      className={`${card} relative flex-col lg:[grid-column:span_var(--span)/span_var(--span)] ${phoneHidden ? "hidden lg:flex" : "flex"} ${
+      data-cols={span}
+      className={`${card} group/tile @container relative flex-col lg:[grid-column:span_var(--span)/span_var(--span)] ${phoneHidden ? "hidden lg:flex" : "flex"} ${
         editing ? "edit-tile cursor-grab touch-manipulation select-none" : ""
       } ${dragging ? "drop-slot" : ""}`}
       {...(editing
@@ -344,7 +388,7 @@ function Tile({ widget, phoneHidden, span, editing, dragging, helpId, onHold, on
     >
       {/* Inert while editing, and not hit-tested: presses go to the card (the drag handle), since an
           inert element gets no mouse events at all. */}
-      <div className={`flex flex-1 flex-col ${bleed ? "overflow-hidden rounded-[inherit]" : ""} ${editing ? "pointer-events-none" : ""}`} inert={editing}>
+      <div className={`tile-body flex min-w-0 flex-1 flex-col ${bleed ? "overflow-hidden rounded-[inherit]" : ""} ${editing ? "pointer-events-none" : ""}`} inert={editing}>
         {/* The widget's header holds its settings pencil (WidgetSettingsButton reads this). */}
         <WidgetTileContext.Provider value={tileContext}>
           {title && !bleed && (
@@ -372,6 +416,15 @@ function Tile({ widget, phoneHidden, span, editing, dragging, helpId, onHold, on
       )}
     </section>
   );
+}
+
+/** A ref that always holds the latest value (so the tile's context stays stable between renders). */
+function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
 }
 
 /** The dragged card, as a copy of how it looked when picked up. */

@@ -160,7 +160,7 @@ export function CheckInWidget() {
       <CheckInScene phase={phase} rise={rise} />
       <Header />
       <div className="relative grid gap-1 px-5 pt-5">
-        <p className="font-display text-[28px] leading-[34px] font-bold tracking-[-0.01em] sm:text-[32px] sm:leading-[38px]">{heading[0]}</p>
+        <p className="font-display text-[28px] leading-[34px] font-bold tracking-[-0.01em] @sm:text-[32px] @sm:leading-[38px]">{heading[0]}</p>
         {showToggles ? (
           // "Change priorities" shares the progress line instead of a row of its own.
           <div className="flex items-center justify-between gap-3">
@@ -262,8 +262,8 @@ export function CheckInWidget() {
           </button>
         )}
 
-        <div className="flex flex-col items-stretch gap-x-8 gap-y-5 border-t border-line pt-[18px] sm:flex-row sm:items-end sm:justify-between">
-          <div className="sm:max-w-[440px] sm:flex-[0_1_440px]">
+        <div className="flex flex-col items-stretch gap-x-8 gap-y-5 border-t border-line pt-[18px] @xl:flex-row @xl:items-end @xl:justify-between">
+          <div className="@xl:max-w-[440px] @xl:flex-[0_1_440px]">
             <Suns suns={suns} inARow={inARow} />
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">

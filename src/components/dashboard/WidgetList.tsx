@@ -92,7 +92,10 @@ export function WidgetSettings() {
     return () => void removedListeners.delete(setRemoved);
   }, []);
   const isDefault =
-    layout.hidden.length === 0 && layout.phoneHidden.length === 0 && layout.order.every((id, i) => id === movableWidgets[i]?.id);
+    layout.hidden.length === 0 &&
+    layout.phoneHidden.length === 0 &&
+    Object.keys(layout.widths).length === 0 &&
+    layout.order.every((id, i) => id === movableWidgets[i]?.id);
   const onDashboard = layout.shown.map((id) => widgetById.get(id)!);
 
   return (

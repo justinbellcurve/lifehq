@@ -265,7 +265,7 @@ function InfoRow({ children, dots }: { children: ReactNode; dots: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
       {/* Phone: lines stack so neither is cut off. */}
-      <p className={`grid min-w-0 text-sm text-muted tabular-nums sm:flex sm:gap-1 ${FADE}`}>{children}</p>
+      <p className={`grid min-w-0 text-sm text-muted tabular-nums @sm:flex @sm:gap-1 ${FADE}`}>{children}</p>
       {dots}
     </div>
   );
@@ -275,7 +275,7 @@ function InfoRow({ children, dots }: { children: ReactNode; dots: ReactNode }) {
 function CityName({ name }: { name: string }) {
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)_minmax(5rem,40%)] items-center gap-4">
-      <p className="line-clamp-2 font-display text-3xl leading-tight font-bold sm:text-4xl">{name}</p>
+      <p className="line-clamp-2 font-display text-3xl leading-tight font-bold @sm:text-4xl">{name}</p>
       <div className="h-16">
         <FlightArc muted />
       </div>
@@ -308,7 +308,7 @@ function CitySlide({ segment, dots }: { segment: CitySegment; dots: ReactNode })
         <span className="truncate">{shortRange(segment.start, segment.end)}</span>
         {flight && (
           <span className="truncate">
-            <span className="hidden sm:inline">· </span>
+            <span className="hidden @sm:inline">· </span>
             {flightTimes(flight)}
           </span>
         )}
@@ -329,7 +329,7 @@ function StaticCard({ trip, now }: { trip: Trip | null; now: Date }) {
         ) : (
           <div className="grid h-full grid-cols-[minmax(0,1fr)_minmax(5rem,40%)] items-center gap-4">
             <div className="grid gap-1">
-              <p className="line-clamp-2 font-display text-2xl leading-tight font-bold sm:text-3xl">
+              <p className="line-clamp-2 font-display text-2xl leading-tight font-bold @sm:text-3xl">
                 {trip ? (dates ? formatRange(dates.start, dates.end) : trip.title) : "Where to next?"}
               </p>
               <p className="text-sm text-muted">{trip ? "Add a flight to see your route." : "Add a trip to start the countdown."}</p>
@@ -374,7 +374,7 @@ function Route({ flight }: { flight: Stop }) {
 function Airport({ code, city, end = false }: { code?: string; city?: string; end?: boolean }) {
   return (
     <div className={`grid min-w-0 gap-1 ${end ? "justify-items-end text-right" : ""}`}>
-      <span className="font-display text-4xl leading-none font-bold tracking-tight sm:text-5xl">{code || "···"}</span>
+      <span className="font-display text-4xl leading-none font-bold tracking-tight @sm:text-5xl">{code || "···"}</span>
       <span className="max-w-[9rem] truncate text-sm text-muted">{city ?? " "}</span>
     </div>
   );

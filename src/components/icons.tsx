@@ -63,6 +63,10 @@ export const TicketIcon = make(
 );
 export const PlusIcon = make(<path d="M12 5v14M5 12h14" />);
 export const ArrowRightIcon = make(<path d="M5 12h14M13 6l6 6-6 6" />);
+/** Make narrower: two arrows pointing in at a bar. */
+export const NarrowerIcon = make(<path d="M2.5 12h6M6 9l3 3-3 3M21.5 12h-6M18 9l-3 3 3 3M12 6v12" />);
+/** Make wider: two arrows pointing out from a bar. */
+export const WiderIcon = make(<path d="M3 12h6M6 9l-3 3 3 3M21 12h-6M18 9l3 3-3 3M12 6v12" />);
 export const PencilIcon = make(<path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" />);
 export const TrashIcon = make(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5h10L18 7M9 7V4.5h6V7" />);
 export const PhoneIcon = make(

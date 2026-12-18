@@ -136,9 +136,10 @@ export function ViaCard({
       </div>
 
       {/* Room for the train in the mountains; the footer's buttons are solid over the ground. One line
-          at 375 px: the narrowest card shortens the labels (never the accessible names). */}
+          at 375 px: the narrowest card shortens the labels (never the accessible names); a 25% card on
+          desktop wraps them. */}
       <div aria-hidden="true" className="h-24 shrink-0" />
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className="btn px-2.5 font-medium whitespace-nowrap @sm:px-3" aria-haspopup="dialog" disabled={!net} onClick={(e) => onOpen(e.currentTarget, { mode: "timetable", station: station ?? trip?.from })}>
           Timetable
         </button>
@@ -224,8 +225,9 @@ function TripNext({
   const title = `${name(from)} to ${name(to)}`;
   return (
     <div className="grid gap-2">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 font-display text-xl leading-tight font-bold">
+      {/* A narrow card (25% on desktop) puts the buttons under the title. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-2">
+        <h3 className="min-w-0 flex-[1_1_8rem] font-display text-xl leading-tight font-bold">
           {name(from)} <span className="font-normal text-muted">→</span> {name(to)}
         </h3>
         <div className="-mt-1 -mr-1 flex shrink-0">

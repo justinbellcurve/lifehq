@@ -3,18 +3,17 @@
  * no registry import), so it's easy to test and to port. The saved layout is one synced key.
  */
 
-/** Width on the desktop "wall" grid (12 columns). */
-export type WidgetSize = "full" | "wide" | "half" | "third";
-
-export const COLUMNS = 12;
-export const SIZE_SPAN: Record<WidgetSize, number> = { full: 12, wide: 8, half: 6, third: 4 };
-
 /** The synced `dashboard` key: the order of the widgets, the ones taken off, and the ones kept off phones. */
 export interface SavedLayout {
   order: string[];
   hidden: string[];
   /** On the dashboard, but not in the phone view. Layouts saved before this existed have none. */
   phoneHidden: string[];
+  /**
+   * Desktop widths the user chose, in columns (3, 6, 9 or 12; see widths.ts). A widget without one
+   * uses its registry default; layouts saved before this existed have none.
+   */
+  widths?: Record<string, number>;
 }
 
 export const LAYOUT_KEY = "dashboard";
@@ -36,32 +35,10 @@ export function resolveLayout(saved: SavedLayout | null | undefined, ids: readon
   // New widgets (and any the order lost) go at the end; a hidden one stays hidden.
   for (const id of ids) if (!order.includes(id)) order.push(id);
   const off = new Set(hidden);
-  return { order, hidden, phoneHidden, shown: order.filter((id) => !off.has(id)) };
-}
-
-/**
- * Packs widgets into 12-column rows in order: a widget that doesn't fit starts a new row. Then the
- * widgets in any short row are widened (the spare columns shared out evenly, left first) so every
- * row is full and no gap is left. Returns each widget's column span.
- */
-export function packRows<T extends { id: string; size: WidgetSize }>(items: readonly T[]): { item: T; span: number; row: number }[] {
-  const rows: T[][] = [];
-  let used = COLUMNS;
-  for (const item of items) {
-    const span = SIZE_SPAN[item.size];
-    if (used + span > COLUMNS) {
-      rows.push([]);
-      used = 0;
-    }
-    rows.at(-1)!.push(item);
-    used += span;
-  }
-  return rows.flatMap((row, r) => {
-    const spare = COLUMNS - row.reduce((n, i) => n + SIZE_SPAN[i.size], 0);
-    const each = Math.floor(spare / row.length);
-    const extra = spare % row.length;
-    return row.map((item, i) => ({ item, span: SIZE_SPAN[item.size] + each + (i < extra ? 1 : 0), row: r }));
-  });
+  const widths: Record<string, number> = {};
+  const raw = saved?.widths;
+  if (raw && typeof raw === "object") for (const id of order) if ([3, 6, 9, 12].includes(raw[id])) widths[id] = raw[id];
+  return { order, hidden, phoneHidden, widths, shown: order.filter((id) => !off.has(id)) };
 }
 
 /**
@@ -89,6 +66,7 @@ export function hideWidget(layout: SavedLayout, id: string): SavedLayout {
     order: [...layout.order],
     hidden: layout.hidden.includes(id) ? [...layout.hidden] : [...layout.hidden, id],
     phoneHidden: layout.phoneHidden.filter((p) => p !== id),
+    widths: layout.widths,
   };
 }
 
@@ -98,11 +76,12 @@ export function showWidget(layout: SavedLayout, id: string): SavedLayout {
     order: [...layout.order.filter((o) => o !== id), id],
     hidden: layout.hidden.filter((h) => h !== id),
     phoneHidden: layout.phoneHidden.filter((p) => p !== id),
+    widths: layout.widths,
   };
 }
 
 /** Keeps a widget off (or puts it back on) the phone view; desktop always shows it. */
 export function setPhoneHidden(layout: SavedLayout, id: string, off: boolean): SavedLayout {
   const rest = layout.phoneHidden.filter((p) => p !== id);
-  return { order: [...layout.order], hidden: [...layout.hidden], phoneHidden: off ? [...rest, id] : rest };
+  return { order: [...layout.order], hidden: [...layout.hidden], phoneHidden: off ? [...rest, id] : rest, widths: layout.widths };
 }

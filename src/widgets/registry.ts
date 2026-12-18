@@ -20,13 +20,13 @@ import { NewsSettings } from "./news/SourcePicker";
  * settings; Hide on mobile and Remove come free).
  */
 export const widgets: WidgetDefinition[] = [
-  { id: "greeting", title: "Greeting", description: "Date, time and the menu.", Icon: WaveIcon, size: "full", fixed: true, Component: GreetingWidget },
+  { id: "greeting", title: "Greeting", description: "Date, time and the menu.", Icon: WaveIcon, width: { min: 12, def: 12 }, fixed: true, Component: GreetingWidget },
   {
     id: "checkin",
     title: "Check-in",
     description: "Set your day in the morning, close it out at night.",
     Icon: CheckCircleIcon,
-    size: "wide",
+    width: { min: 6, def: 9 },
     bleed: true,
     Component: CheckInWidget,
     Settings: ReminderSettings,
@@ -36,18 +36,17 @@ export const widgets: WidgetDefinition[] = [
     title: "Weather",
     description: "Now and the week ahead, for home, your trip and saved cities.",
     Icon: CloudSunIcon,
-    size: "third",
-   
+    width: { min: 3, def: 3 },
     bleed: true,
     Component: WeatherWidget,
   },
-  { id: "trip", title: "Trip", description: "Countdown to your next trip, its flights and cities.", Icon: PlaneIcon, size: "half", bleed: true, Component: TripWidget, Settings: HomeAirportSettings },
+  { id: "trip", title: "Trip", description: "Countdown to your next trip, its flights and cities.", Icon: PlaneIcon, width: { min: 6, def: 6 }, bleed: true, Component: TripWidget, Settings: HomeAirportSettings },
   {
     id: "sports",
     title: "My teams",
     description: "Live scores, next games and results for your teams.",
     Icon: TrophyIcon,
-    size: "half",
+    width: { min: 3, def: 6 },
     bleed: true,
     Component: SportsWidget,
     Settings: SportsSettings,
@@ -57,7 +56,7 @@ export const widgets: WidgetDefinition[] = [
     title: "Transit",
     description: "Next scheduled trains at your station, and your saved trips.",
     Icon: TrainIcon,
-    size: "half",
+    width: { min: 3, def: 6 },
     bleed: true,
     Component: TransitWidget,
     Settings: TransitSettings,
@@ -67,7 +66,7 @@ export const widgets: WidgetDefinition[] = [
     title: "News",
     description: "Headlines from the outlets you choose, linking to their sites.",
     Icon: NewspaperIcon,
-    size: "half",
+    width: { min: 3, def: 6 },
     bleed: true,
     Component: NewsWidget,
     Settings: NewsSettings,
@@ -77,3 +76,5 @@ export const widgets: WidgetDefinition[] = [
 /** The widgets people can move, remove and add (all but the fixed greeting). */
 export const movableWidgets = widgets.filter((w) => !w.fixed);
 export const widgetById = new Map(widgets.map((w) => [w.id, w]));
+/** A widget's width limits and default (an unknown id: half, any width). */
+export const widthSpec = (id: string) => widgetById.get(id)?.width ?? { min: 3 as const, def: 6 as const };

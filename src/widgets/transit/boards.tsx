@@ -68,7 +68,7 @@ export function StationBoard({
       ) : !groups.length ? (
         <p className="text-sm text-muted">{needNext ? "Loading…" : "No trains are scheduled here today or tomorrow."}</p>
       ) : (
-        <div className={`grid gap-4 ${atHub ? "" : "sm:grid-cols-2"}`}>
+        <div className={`grid gap-4 ${atHub ? "" : "@lg:grid-cols-2"}`}>
           {groups.map((g) => {
             const todayItems = upcoming.filter((d) => g.items.includes(d));
             const shown = todayItems.slice(0, atHub ? 2 : SHOW);
@@ -85,17 +85,18 @@ export function StationBoard({
                       <li key={d.id}>
                         <button
                           type="button"
-                          className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent"
+                          className="-mx-2 flex w-[calc(100%+1rem)] flex-wrap items-center gap-x-3 rounded-lg px-2 py-1.5 text-left hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent @xs:flex-nowrap"
                           onClick={(e) => onTrip(d, e.currentTarget)}
                         >
                           <span className="w-[5.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums">{clock(d.dep)}</span>
-                          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                          {/* A narrow card (25% on desktop): the destination on its own line under the time. */}
+                          <span className="flex min-w-0 flex-1 items-center gap-1.5 @max-xs:order-last @max-xs:basis-full">
                             {!atHub && (net.stations.find((s) => s.id === station)?.lines.length ?? 0) > 1 && <LineDot line={lines.get(d.line)} />}
                             {/* Under "To Union Station", a train ending there doesn't repeat it (screen readers still hear it). */}
                             <span className={g.label === `To ${d.dest}` ? "sr-only" : "truncate"}>{d.dest}</span>
                             {d.express && <ExpressBadge />}
                           </span>
-                          <span className="shrink-0 text-sm text-muted tabular-nums">{minutesAway(d.dep, now)}</span>
+                          <span className="ml-auto shrink-0 text-sm text-muted tabular-nums">{minutesAway(d.dep, now)}</span>
                         </button>
                       </li>
                     ))}

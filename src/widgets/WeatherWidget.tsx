@@ -166,13 +166,14 @@ function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, 
     >
       {condition && c && <WeatherScene condition={condition} isDay={c.isDay} />}
       <div className="relative flex flex-1 flex-col gap-3 p-5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
+        {/* A narrow card (25% on desktop) puts the badge and buttons under the title, never over it. */}
+        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-2">
+          <div className="min-w-0 flex-auto">
             <h2 className="font-display text-lg font-bold">Weather</h2>
             <p className="truncate text-sm text-muted">{[entry.detail, tz && clockAt(now, tz)].filter(Boolean).join(" · ")}</p>
           </div>
           {/* The alert badge, then the settings pencil beside it (never on top of it). */}
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-3">
             {alerts[0] && (
               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-bg/70 py-1 pr-2.5 pl-1 text-sm font-medium">
                 <AlertIcon kind={alerts[0].kind} severity={alerts[0].severity} size={24} />
@@ -185,7 +186,11 @@ function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, 
           </div>
         </div>
 
-        <div key={entry.id} className="flex flex-1 items-center justify-between gap-3 motion-safe:animate-[slide-in_400ms_ease-out]">
+        {/* A narrow card (25% on desktop): the icon above the city, so the name has the whole width. */}
+        <div
+          key={entry.id}
+          className="flex flex-1 items-center justify-between gap-3 motion-safe:animate-[slide-in_400ms_ease-out] @max-xs:flex-col-reverse @max-xs:items-start @max-xs:justify-center"
+        >
           <div className="min-w-0">
             <p className="truncate font-display text-2xl leading-tight font-bold">{entry.name}</p>
             {c && condition ? (
@@ -205,12 +210,12 @@ function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, 
               <p className="mt-2 text-sm text-muted">{error ? "Couldn't load the weather. It tries again in a minute." : "Loading…"}</p>
             )}
           </div>
-          {condition && c && <WeatherIcon condition={condition} isDay={c.isDay} size={72} className="shrink-0 drop-shadow-sm" />}
+          {condition && c && <WeatherIcon condition={condition} isDay={c.isDay} size={72} className="shrink-0 drop-shadow-sm @max-xs:size-14" />}
         </div>
 
-        {/* Phones: arrows and dots get their own row above the buttons when the card is narrow. Desktop:
-            always one line; a narrow card shrinks "Add city" to its + icon. */}
-        <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-2 lg:flex-nowrap lg:gap-x-1">
+        {/* A narrow card (a phone, or 25% on desktop): arrows and dots get their own row above the
+            buttons. Wider: one line. On desktop a narrow card shrinks "Add city" to its + icon. */}
+        <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-2 @[25rem]:flex-nowrap @[25rem]:gap-x-1">
           <button
             type="button"
             className="btn-ghost -ml-2 min-h-11 font-medium whitespace-nowrap"
@@ -223,7 +228,7 @@ function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, 
             View cities
           </button>
           {count > 1 && (
-            <div className="order-first flex w-full items-center justify-center @[25rem]:order-none @[25rem]:w-auto lg:order-none lg:w-auto">
+            <div className="order-first flex w-full items-center justify-center @[25rem]:order-none @[25rem]:w-auto">
               <button
                 type="button"
                 className="icon-btn size-9 text-ink lg:size-8"

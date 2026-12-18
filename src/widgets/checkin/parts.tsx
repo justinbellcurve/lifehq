@@ -55,7 +55,7 @@ export function CheckInScene({ phase, rise }: { phase: Phase; rise: boolean }) {
 
 function SunMark({ s }: { s: Sun }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 sm:size-6">
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 @sm:size-6">
       {s.set && s.closed ? (
         <circle cx="12" cy="12" r="11.25" className="fill-sun-fill" />
       ) : (
@@ -81,7 +81,7 @@ export function Suns({ suns, inARow }: { suns: Sun[]; inARow: number }) {
         {suns.map((s) => (
           <li key={s.date} className="flex flex-col items-center gap-1">
             <SunMark s={s} />
-            <span className={`h-[3px] w-4 rounded-sm sm:w-[18px] ${s.today ? "bg-accent" : ""}`} aria-hidden="true" />
+            <span className={`h-[3px] w-4 rounded-sm @sm:w-[18px] ${s.today ? "bg-accent" : ""}`} aria-hidden="true" />
             <span className="sr-only">{sunLabel(s, dateLabel(s.date))}</span>
           </li>
         ))}

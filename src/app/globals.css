@@ -91,6 +91,13 @@ body {
 }
 
 @layer components {
+  /* Inside a widget card, a grid's single column never grows past the card (a long name, a nowrap
+     row): narrow cards (25% on desktop) lay out like phones instead of spilling out. Explicit
+     grid-cols utilities still win (utilities come after components). */
+  .tile-body :where(.grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .card {
     @apply min-w-0 rounded-2xl border border-line bg-surface p-5;
   }
@@ -534,5 +541,15 @@ html:has(.slide-panel[open]) {
   from {
     opacity: 0;
     transform: translateY(-8px);
+  }
+}
+
+/* A narrow widget (under 20rem: 25% on desktop) wraps text a wider card truncates, so nothing is cut
+   off. Unlayered, so it beats the truncate utility; phones' cards are wider than this. */
+@container (max-width: 20rem) {
+  .tile-body .truncate {
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
 }

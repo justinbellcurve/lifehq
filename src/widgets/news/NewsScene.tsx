@@ -67,7 +67,7 @@ export function NewsScene({ still = false, className = "absolute inset-0" }: { s
 
 /**
  * A crop of the scene for a headline without a usable image: the book and the cup, scaled to the
- * box. The box sets --k (box size / 100px), e.g. `size-16 [--k:0.64] sm:size-[72px] sm:[--k:0.72]`.
+ * box. The box sets --k (box size / 100px), e.g. `size-16 [--k:0.64] @sm:size-[72px] @sm:[--k:0.72]`.
  */
 export function SceneTile({ className }: { className: string }) {
   return (
