@@ -29,6 +29,7 @@ import { SlidePanel } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
 import { moveAmong, type SavedLayout } from "@/lib/dashboard";
 import { chosenWidths, narrower, pack, wider } from "@/lib/widths";
+import { useCardFlip } from "./dashboard/useCardFlip";
 import { widgetById, widgets, widthSpec } from "@/widgets/registry";
 import type { WidgetDefinition } from "@/widgets/types";
 
@@ -84,13 +85,18 @@ export function Dashboard() {
   const chosen = chosenWidths(shownIds, layout.widths, widthSpec);
   const spans = new Map(pack(shownIds, chosen).map((p) => [p.id, p.cols]));
   const [resized, setResized] = useState<{ id: string; message: string; before: SavedLayout } | null>(null);
+  // Cards slide and scale into a new size or place (desktop, with motion): a width step, its Undo, a
+  // move or removal in edit mode. The arrows are off until they settle.
+  const flip = useCardFlip(shownIds.map((id) => `${id}:${spans.get(id)}`).join(), desktop && !reduced);
 
   /** One step narrower or wider (desktop), saved at once, with Undo. Null when it can't. */
   function resizer(w: WidgetDefinition, dir: "narrower" | "wider") {
     const r = (dir === "narrower" ? narrower : wider)(shownIds, chosen, widthSpec, w.id);
     if (!r) return null;
     return () => {
+      if (flip.animating) return;
       const before = layout.snapshot();
+      flip.capture();
       layout.saveWidths(r.widths);
       const pct = (r.placed.find((p) => p.id === w.id)!.cols / 12) * 100;
       const message = `${w.title} is ${pct}% wide`;
@@ -142,6 +148,7 @@ export function Dashboard() {
     const before = layout.snapshot();
     const i = visibleIds.indexOf(w.id);
     focusNext.current = visibleIds[i + 1] ?? visibleIds[i - 1] ?? "done";
+    flip.capture();
     layout.remove(w.id);
     setRemoved({ widget: w, before });
   }
@@ -155,6 +162,7 @@ export function Dashboard() {
       e.preventDefault();
       const to = visibleIds[i + step];
       if (!to) return setSaid(`${w.title} is already ${step < 0 ? "first" : "last"}.`);
+      flip.capture();
       layout.saveOrder(moveAmong(layout.order, visibleIds, w.id, to));
       focusNext.current = w.id;
       setSaid(`${w.title} moved to position ${i + step + 1} of ${visibleIds.length}.`);
@@ -188,6 +196,7 @@ export function Dashboard() {
     // swap straight back until the pointer has left it.
     if (over.id === lastSwap.current) return;
     lastSwap.current = String(over.id);
+    flip.capture();
     setDragOrder((o) => moveAmong(o ?? layout.order, visibleIds, String(active.id), String(over.id)));
   }
   function onDragEnd({ active }: DragEndEvent) {
@@ -251,6 +260,7 @@ export function Dashboard() {
                 span={spans.get(w.id) ?? 12}
                 narrow={desktop && !editing ? resizer(w, "narrower") : null}
                 widen={desktop && !editing ? resizer(w, "wider") : null}
+                busy={flip.animating}
                 editing={editing}
                 dragging={w.id === activeId}
                 helpId={helpId}
@@ -319,6 +329,7 @@ export function Dashboard() {
           message={resized.message}
           actionLabel="Undo"
           onAction={() => {
+            flip.capture();
             layout.save(resized.before);
             setResized(null);
           }}
@@ -331,6 +342,7 @@ export function Dashboard() {
           message={`Removed ${removed.widget.title}`}
           actionLabel="Undo"
           onAction={() => {
+            flip.capture();
             layout.save(removed.before);
             focusNext.current = removed.widget.id;
             setRemoved(null);
@@ -350,6 +362,8 @@ interface TileProps {
   /** One step narrower / wider on desktop; null at the widget's limit (the arrow is disabled) or below lg. */
   narrow: (() => void) | null;
   widen: (() => void) | null;
+  /** Cards are animating to a new layout: the arrows wait. */
+  busy: boolean;
   editing: boolean;
   dragging: boolean;
   helpId: string;
@@ -359,15 +373,15 @@ interface TileProps {
 }
 
 /** One widget's card. In edit mode its content is inert; the card is the drag handle. */
-function Tile({ widget, phoneHidden, span, narrow, widen, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
+function Tile({ widget, phoneHidden, span, narrow, widen, busy, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
   const { id, title, bleed, Component } = widget;
   const { setNodeRef, listeners } = useSortable({ id, disabled: !editing });
   const hold = useHold(onHold, !editing);
   const resize = useLatest({ narrow, widen });
   const canNarrow = !!narrow, canWiden = !!widen;
   const tileContext = useMemo(
-    () => ({ id, title, editing, resize: { canNarrow, canWiden, narrow: () => resize.current.narrow?.(), widen: () => resize.current.widen?.() } }),
-    [id, title, editing, canNarrow, canWiden, resize],
+    () => ({ id, title, editing, resize: { canNarrow, canWiden, busy, narrow: () => resize.current.narrow?.(), widen: () => resize.current.widen?.() } }),
+    [id, title, editing, canNarrow, canWiden, busy, resize],
   );
 
   // Bleed cards clip their content on the inner box, so the remove button can sit over the corner.

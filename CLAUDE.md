@@ -45,7 +45,12 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   the left, if above its min; else the row's last widget moves down). Chosen widths are kept wherever they fit (a
   cascade, a drag, a removal only changes how rows fill). Pencil row: "Make narrower" / "Make wider" (`WidgetSettingsButton`,
   44px, lg only, shown on card hover or focus-within, always on touch-only screens, disabled at the limits, gone in
-  edit mode), each step saved with an Undo toast.
+  edit mode), each step saved with an Undo toast. Changes animate (FLIP, `useCardFlip` + pure `src/lib/flip.ts`):
+  a width step, its Undo, and moves/removals in edit mode call `capture()` first; every card whose box changed slides
+  and scales from its old box over 250 ms (ease-out, baked into keyframes), its content laid out at the final size at
+  once (inverse scale, clipped to the frame, faded in over the last 150 ms when the width changed), so text never
+  re-wraps frame by frame. Never on load, a synced change, below lg or with Reduce Motion; the arrows wait
+  (`aria-disabled`, focus stays) until the cards settle.
 - `src/components/Dashboard.tsx` renders the desktop "wall" grid and phone "glance" layout, plus edit mode (hold a
   widget ~500 ms or "Edit dashboard"; Done/Esc): drag to reorder (dnd-kit core + sortable, order shown live and saved
   on drop; arrow keys move a focused widget), minus to remove with Undo, "Add widget" panel. Removing only hides a
