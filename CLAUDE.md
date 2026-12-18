@@ -418,7 +418,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   or PR (`everWent`), so it never empties on a Monday; else a 128px scene band with the title and pencil, the week's 7
   dots (filled on gym days, dashed ahead, today underlined, each day for screen readers) with "N of goal visits",
   Exercise of the day (opens it), the latest PR in one line with `FlexIcon` ("New PR: Bench press, 185 lb × 5, Tue";
-  opens it), Browse exercises. Panel: the library ("Check your form, and start light.", search, muscle and equipment
+  opens it), Browse exercises and "Saved · N" (only when something is saved; opens the library with Saved on, while
+  Browse turns it off; a narrow card wraps it under Browse). Panel: the library ("Check your form, and start light.", search, muscle and equipment
   chips, Saved, My PRs, the count, 50 rows at a time, a credit line) → an exercise (save star, equipment, level, record
   type, body map, records: best, a trend line from 3 entries, history newest first with New PR, edit and delete with
   Undo; numbered steps) → Log a PR / Edit PR (`PrForm`: type, weight in the chosen unit + reps, reps, or min:sec; date

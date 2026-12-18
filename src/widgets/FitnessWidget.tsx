@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
-import { FlexIcon, SearchIcon } from "@/components/icons";
+import { FlexIcon, SearchIcon, StarIcon } from "@/components/icons";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
 import { dailyPick, equipmentLabel, mainMuscle, type Exercise } from "@/lib/exerciseMap";
@@ -92,6 +92,8 @@ export function FitnessWidget() {
   const latestEx = latest ? byId.get(latest.ex) : undefined;
   const empty = !everWent(days) && !prs.list.length;
   const unit = settings.unit;
+  // Saved ids whose exercise is in the data (once it has loaded).
+  const savedCount = list ? [...saved.ids].filter((id) => byId.has(id)).length : saved.ids.size;
 
   const kindOf = (e: Exercise) => kindFor(kinds.raw, e.id, e.kind);
   const recordsOf = (id: string) => prs.list.filter((r) => r.ex === id);
@@ -199,7 +201,11 @@ export function FitnessWidget() {
       className={`btn ${primary ? "btn-primary" : ""} inline-flex min-h-11 items-center gap-1.5 font-medium`}
       aria-haspopup="dialog"
       data-browse
-      onClick={(e) => openPanel(e.currentTarget)}
+      onClick={(e) => {
+        // Saved · N turns the Saved filter on; Browse is the whole library again.
+        setFilters((f) => (f.saved ? { ...f, saved: false } : f));
+        openPanel(e.currentTarget);
+      }}
     >
       <SearchIcon width={18} height={18} /> Browse exercises
     </button>
@@ -270,7 +276,24 @@ export function FitnessWidget() {
           <p className="text-sm text-muted">No PRs yet. Log one from any exercise.</p>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">{browse(false)}</div>
+        {/* One line when both fit; a narrow card wraps them, one under the other. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {browse(false)}
+          {savedCount > 0 && (
+            <button
+              type="button"
+              className="btn inline-flex min-h-11 items-center gap-1.5 font-medium"
+              aria-haspopup="dialog"
+              data-saved-count={savedCount}
+              onClick={(e) => {
+                setFilters({ ...NO_FILTERS, saved: true });
+                openPanel(e.currentTarget);
+              }}
+            >
+              <StarIcon width={18} height={18} fill="currentColor" /> Saved<span className="sr-only"> exercises</span> · {savedCount}
+            </button>
+          )}
+        </div>
       </div>
       {panel}
       {toastEl}
