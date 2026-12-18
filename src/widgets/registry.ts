@@ -10,6 +10,7 @@ import { HomeAirportSettings } from "./trip/HomeAirportSettings";
 import { TransitWidget } from "./TransitWidget";
 import { TransitSettings } from "./transit/TransitSettings";
 import { NewsWidget } from "./NewsWidget";
+import { SportsSettings } from "./sports/SportsSettings";
 import { NewsSettings } from "./news/SourcePicker";
 
 /**
@@ -47,9 +48,9 @@ export const widgets: WidgetDefinition[] = [
     description: "Live scores, next games and results for your teams.",
     Icon: TrophyIcon,
     size: "half",
-   
     bleed: true,
     Component: SportsWidget,
+    Settings: SportsSettings,
   },
   {
     id: "transit",

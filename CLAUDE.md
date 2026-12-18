@@ -135,6 +135,16 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   footer and its tappable dots fit on one line. The overview banner is the venue's Unsplash photo (`useVenuePhoto`, "<venue> <city>" → city skyline).
   The card layers every favourite's `TeamBackdrop` and crossfades them; the overview's game snippet uses the
   opponent's logo (`logo` prop, `placement="center"`; `TeamLogo fill` sizes a logo by its box).
+  Game start alerts: My teams' `Settings` (`SportsSettings`) has "Alert me 10 minutes before my favourite teams'
+  games", on by default, in the synced `notifications.sports` key `{ v: 1, gameStart: { on, minutes: 10 } }` (the future
+  push job reads the same; nothing is sent yet). `GameAlert` (`src/components/sports/`, top of the dashboard, not in edit
+  mode) shows from 10 min before until 5 min after the start (`dueGameAlerts` in `src/lib/sportsAlerts.ts`, pure, tested:
+  favourites only, never postponed/canceled/over/time TBD, two at once in one banner, one game of two favourites once).
+  Each favourite's games come from `useTeamGames` (the widget's cache, works with My teams hidden); from 20 min before
+  a start, `useStartRecheck` asks `/live` (the league scoreboard) so a moved start or postponement counts. A game opens
+  its team's overview (the banner's own panel); X closes all its games on every device (synced `alerts:sports`
+  `{ v: 1, dismissed: { [gameId]: at } }`, pruned after 2 days). Screen readers: a polite live region whose text
+  changes only when the set of games does (announced once, focus never moves); `.game-alert` slides in only with motion.
   Add to calendar: `src/lib/ics.ts` (pure) builds the .ics for both the one-time download (upcoming games only)
   and the subscribed feed `/api/sports/calendar/[league]/[provider]/[team].ics`: the only sports route without
   sign-in (calendar apps can't send the token), so it serves public schedule data only and checks the team
@@ -386,7 +396,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 4. [ ] Sports calendar: Maple Leafs, Raptors, Blue Jays, Bills, Tiger-Cats (find data sources; NHL/MLB have
        public schedule data, others likely need a third-party API)
 5. [ ] Push notifications (game starts, check-in reminder, trip/flight reminders). Reminder settings and rules are
-       built (`remindersModel.ts`); sending, verification and the server job are not.
+       built (`remindersModel.ts`, `sportsAlerts.ts` with an on-dashboard banner); sending, verification and the
+       server job are not.
 6. [ ] Later: subscriptions tracker, calendar, music, trip photo gallery, realtor.ca listings
 Known platform limits: no unified iMessage feed on iPhone; Spotify web playback needs Premium;
 no official YouTube Music playback API.

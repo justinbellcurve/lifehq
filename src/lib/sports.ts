@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { createRemote } from "./remote";
 import { readStored, updateStored, useStored } from "./store";
+import { needsRecheck } from "./sportsAlerts";
 import { maybeLive, teamKey, teamView, type FollowedTeam, type Game, type LeagueId, type Team, type Venue } from "./sportsModel";
 
 /*
@@ -165,4 +166,19 @@ export function useTeamGames(team: FollowedTeam | null, now: Date | null) {
 
   const view = useMemo(() => teamView(games, t), [games, t]);
   return { games, view, venue: data?.venue ?? team?.venue, error, loading: loading && !data };
+}
+
+/**
+ * Checks again, from 20 minutes before, the start of a team's games about to begin: schedules are
+ * cached for hours, and a start can move or a game be postponed. The league scoreboard (/live) is
+ * merged like live scores, so `useTeamGames` shows the fresher state.
+ */
+export function useStartRecheck(team: FollowedTeam | null, games: readonly Game[], now: Date | null) {
+  const t = now?.getTime() ?? 0;
+  const ids = team && now ? games.filter((g) => needsRecheck(g, t)).map((g) => g.id) : [];
+  const url = team && ids.length ? `/api/sports/live?${q({ league: team.league, provider: team.provider, ids: ids.join(",") })}` : null;
+  const { data } = liveRemote.use(url, { freshMs: 4 * 60_000 });
+  useEffect(() => {
+    if (data?.games?.length) recordLive(data.games);
+  }, [data]);
 }

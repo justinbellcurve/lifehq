@@ -1,6 +1,7 @@
 "use client";
 
 import { ZoneBanner } from "@/components/profile/ZoneBanner";
+import { GameAlert } from "@/components/sports/GameAlert";
 import {
   closestCenter,
   DndContext,
@@ -203,6 +204,7 @@ export function Dashboard() {
       </section>
 
       {!editing && <ZoneBanner />}
+      {!editing && <GameAlert />}
 
       {editing && <EditBar doneRef={doneRef} onAdd={openAdd} onDone={finish} />}
 
