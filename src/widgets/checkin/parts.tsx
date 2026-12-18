@@ -135,7 +135,8 @@ export function PriorityToggle({ text, done, onToggle }: { text: string; done: b
         {done && <CheckIcon width={16} height={16} strokeWidth={3} />}
       </span>
       <span className={`min-w-0 flex-1 ${done ? "text-muted line-through" : ""}`}>{text}</span>
-      <span className="text-[13px] text-muted">{done ? "Done" : "Not yet"}</span>
+      {/* The circle shows it; screen readers hear it with the text (and aria-pressed). */}
+      <span className="sr-only">{done ? ", done" : ", not done yet"}</span>
     </button>
   );
 }

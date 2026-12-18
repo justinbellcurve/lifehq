@@ -24,6 +24,11 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   with light and dark versions (like `WeatherScene`, `CheckInScene`, the transit scenes, `NewsScene`): it fills the
   empty state and is the card's header band (title and pencil on it, text AA). Never a plain card; a new widget
   includes its scene from the start. No logos, wordmarks or real brands in the art; motion stops with reduced motion.
+- Keep cards compact (desktop and 375px): nothing repeated on every row (e.g. GO's board drops a destination that
+  matches its column, "To Union Station"; screen readers still hear it), rows that can share a line do (TTC lines
+  without alerts), buttons sit on a row that's already there (News More, check-in's Change priorities), and a
+  scene's spacer leaves only the room its art needs (Transit: GO 40px, MiWay 56px, TTC 80px, VIA 96px: its sun
+  sits higher). Never below 44px tap targets or smaller text; compact, never drop information.
 - Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else: it shows up at the
   end of everyone's dashboard, and in Menu > Widget settings with Hide on mobile and Remove widget for free. A widget's root should grow (`flex-1`): cards in a row share its height.
 - `src/components/Dashboard.tsx` renders the desktop "wall" grid and phone "glance" layout, plus edit mode (hold a
@@ -233,7 +238,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   keeps it on screen under Trip, with Undo: `snapshot`/`restore`), swap, and X to clear back to an empty From, focused
   (`StationSearch focusKey`); clearing never deletes a favourite. Each trip's next 3 trains (`RideRow`: "Train 1 · Fri,
   Dec 19" (the date only when it isn't today there), "9:55 a.m. ET → 8:00 a.m. PT +4 days", `longDuration` from real
-  elapsed time; zones only when the ends' clocks differ) with `BookLink` ("Book", top right, a sibling of the row's
+  elapsed time, on the times line, or on the train's line on a narrow card (`@md`); zones only when the ends' clocks differ) with `BookLink` ("Book", top right, a sibling of the row's
   button, new tab, noopener, label "Book train 66, Toronto to Montréal, on VIA Rail (opens in a new tab)"; gone once
   the train has left; the service's `site` when an ID is missing; never prices or availability). Home and Nearest: a
   station's next trains (no Book). "No trains in the next 14 days" / "No direct train between …", never "no more
@@ -312,7 +317,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   savedAt }` read as both parts (`readDay`), rewritten only when that day is edited (`editable`); their top 3 are never
   offered again or counted as finished. `mergeCheckIn`: newer morning, newer evening, per priority the newer tick.
   Card states (`cardPhase`): morning ("What matters today?", up to three, "Left from yesterday … Add to today", never
-  added by itself), day (tick off, saved at once; "Change priorities"), evening from 5 p.m. ("How did it go?", Close
+  added by itself), day (tick off, saved at once; the circle shows done or not, the word is for screen readers only; "Change
+  priorities" on the progress line), evening from 5 p.m. ("How did it go?", Close
   out primary; with no priorities the panel asks "What did you get done?"), closed ("That's a full day.", `recap`,
   `weekNumbers` Monday to today, Edit, See history). It holds its day and evening/not while a text field has focus or
   there's unsaved morning text. "Finish yesterday" when yesterday was set but not closed. Streak: 14 suns (top half
@@ -348,8 +354,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   }] }`; empty → "No news yet" + "Add sources" (outlets grouped Canada / International, each expands to its sections,
   ticks save at once); the pencil has the same list plus "Add a feed by URL" (checked on the server, its name shown,
   then Add). Card (bleed): a 128px band of `NewsScene` with the title and pencil, topic chips (All + the topics
-  chosen, a `ScrollRow`), the newest 4 (source · how long ago · headline, 3 lines max, new tab, noopener; `Thumb` on
-  the right, 64px on phones, 72px from sm), failed sources named, More → `NewsPanel` (search, topic and source
+  chosen, a `ScrollRow`) with More at the end of that row, the newest 4 (source · how long ago · headline, 3 lines max, new tab, noopener; `Thumb` on
+  the right, 64px on phones, 72px from sm), failed sources named; More → `NewsPanel` (search, topic and source
   filters; 64px thumbnails). Empty: the scene fills the card, "No news yet" and "Add sources" on its sky. Opened
   headlines are dimmed, on this device only (`lifehq-news-read`, not synced). `NewsScene`
   (`src/widgets/news/NewsScene.tsx`): a windowsill at sunrise with a folded newspaper, an open book and a coffee cup

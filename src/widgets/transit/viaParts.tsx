@@ -74,13 +74,20 @@ export function RideRow({ ride, net, from, to, now, onOpen, book = false }: { ri
   const link = book ? <BookLink ride={ride} net={net} from={from} to={to} now={now} /> : null;
   const body = (
     <>
-      <span className={`flex min-h-6 items-center text-sm ${link ? "pr-20" : ""}`}>
+      {/* A narrow card puts the trip time on the train's line (it would take a line of its own under the times). */}
+      <span className={`flex min-h-6 flex-wrap items-center text-sm ${link ? "pr-20" : ""}`}>
         <span className="font-medium">Train {ride.trip}</span>
         {day && <span className="whitespace-pre text-muted"> · {day}</span>}
+        <span className="whitespace-pre text-muted @md:hidden" data-duration>
+          {" · "}
+          {longDuration(ride.minutes)}
+        </span>
       </span>
       <span className="flex w-full flex-wrap items-baseline justify-between gap-x-3">
         <RideTimes ride={ride} net={net} from={from} to={to} />
-        <span className="text-sm text-muted">{longDuration(ride.minutes)}</span>
+        <span className="hidden text-sm text-muted @md:inline" data-duration>
+          {longDuration(ride.minutes)}
+        </span>
       </span>
     </>
   );

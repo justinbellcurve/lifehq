@@ -126,7 +126,7 @@ export function BusCard({ tab, now, today, onOpen }: { tab: ShownTab; now: Date;
       </div>
 
       {/* Room for the street and the bus; the footer's buttons are solid over the sidewalk. */}
-      <div aria-hidden="true" className="h-24 shrink-0" />
+      <div aria-hidden="true" className="h-14 shrink-0" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className="btn font-medium" aria-haspopup="dialog" disabled={!net.data} onClick={(e) => onOpen(e.currentTarget, { mode: "stops" })}>
           Stops

@@ -85,7 +85,7 @@ export function TtcCard({
       </div>
 
       {/* Room for the train at the platform; the footer's buttons are solid over the platform. */}
-      <div aria-hidden="true" className="h-24 shrink-0" />
+      <div aria-hidden="true" className="h-20 shrink-0" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className="btn font-medium" aria-haspopup="dialog" disabled={!net} onClick={(e) => onOpen(e.currentTarget, { mode: "map", station })}>
           Map

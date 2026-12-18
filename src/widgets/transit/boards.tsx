@@ -91,7 +91,8 @@ export function StationBoard({
                           <span className="w-[5.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums">{clock(d.dep)}</span>
                           <span className="flex min-w-0 flex-1 items-center gap-1.5">
                             {!atHub && (net.stations.find((s) => s.id === station)?.lines.length ?? 0) > 1 && <LineDot line={lines.get(d.line)} />}
-                            <span className="truncate">{d.dest}</span>
+                            {/* Under "To Union Station", a train ending there doesn't repeat it (screen readers still hear it). */}
+                            <span className={g.label === `To ${d.dest}` ? "sr-only" : "truncate"}>{d.dest}</span>
                             {d.express && <ExpressBadge />}
                           </span>
                           <span className="shrink-0 text-sm text-muted tabular-nums">{minutesAway(d.dep, now)}</span>

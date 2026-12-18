@@ -286,7 +286,7 @@ function TabBody({
       </div>
 
       {/* Room for the illustration's skyline; the footer's buttons are solid over the train. */}
-      <div aria-hidden="true" className="h-20 shrink-0" />
+      <div aria-hidden="true" className="h-10 shrink-0" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className="btn font-medium" aria-haspopup="dialog" disabled={!net} onClick={(e) => openPanel(e.currentTarget, { mode: "timetable", station: shownStation ?? trip?.from })}>
           Timetable

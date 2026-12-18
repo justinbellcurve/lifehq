@@ -83,6 +83,8 @@ export function CheckInWidget() {
   const week = weekNumbers(ci.days, date);
   const finishYesterday = phase !== "closed" && needsFinish(ci.days[yesterday] ?? null);
   const n = today?.morning?.priorities.length ?? 0;
+  /** The priorities to tick off (day and evening), with "Change priorities" on the progress line. */
+  const showToggles = !showForm && phase !== "closed" && n > 0;
 
   const open = (p: Panel, el: HTMLElement) => {
     openerRef.current = el;
@@ -159,7 +161,17 @@ export function CheckInWidget() {
       <Header />
       <div className="relative grid gap-1 px-5 pt-5">
         <p className="font-display text-[28px] leading-[34px] font-bold tracking-[-0.01em] sm:text-[32px] sm:leading-[38px]">{heading[0]}</p>
-        <p className="text-[15px] text-muted">{heading[1]}</p>
+        {showToggles ? (
+          // "Change priorities" shares the progress line instead of a row of its own.
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[15px] text-muted">{heading[1]}</p>
+            <button type="button" className="btn btn-ghost -my-2 min-h-11 shrink-0 px-2 text-sm" onClick={() => setEditing(true)}>
+              Change priorities
+            </button>
+          </div>
+        ) : (
+          <p className="text-[15px] text-muted">{heading[1]}</p>
+        )}
       </div>
 
       <div className="relative flex flex-1 flex-col gap-5 p-5">
@@ -175,7 +187,7 @@ export function CheckInWidget() {
               setEditing(false);
             }}
           >
-            <div className="grid gap-2.5">
+            <div className="grid gap-2">
               {texts.map((t, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <span aria-hidden="true" className="w-6 shrink-0 text-center font-display text-[22px] font-bold text-muted">
@@ -214,16 +226,11 @@ export function CheckInWidget() {
           </form>
         )}
 
-        {!showForm && phase !== "closed" && n > 0 && (
-          <div className="grid gap-2">
-            <div role="group" aria-label="Today’s priorities" className="grid gap-2">
-              {today!.morning!.priorities.map((p) => (
-                <PriorityToggle key={p.id} text={p.text} done={!!p.done?.done} onToggle={() => ci.tick(date, p.id, !p.done?.done)} />
-              ))}
-            </div>
-            <button type="button" className="btn btn-ghost min-h-11 justify-self-start px-2 text-sm" onClick={() => setEditing(true)}>
-              Change priorities
-            </button>
+        {showToggles && (
+          <div role="group" aria-label="Today’s priorities" className="grid gap-2">
+            {today!.morning!.priorities.map((p) => (
+              <PriorityToggle key={p.id} text={p.text} done={!!p.done?.done} onToggle={() => ci.tick(date, p.id, !p.done?.done)} />
+            ))}
           </div>
         )}
 

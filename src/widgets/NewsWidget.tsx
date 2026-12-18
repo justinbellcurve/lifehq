@@ -28,7 +28,7 @@ function Header() {
 /**
  * Headlines from the outlets' own RSS feeds: topic chips (All plus the topics chosen), the newest four, each with a thumbnail
  * (source, how long ago, the headline as published; each opens the story on the outlet's site in a
- * new tab, and looks opened afterwards on this device), "More" for the full list. Starts empty with
+ * new tab, and looks opened afterwards on this device), "More" (at the end of the chip row) for the full list. Starts empty with
  * "Add sources".
  */
 export function NewsWidget() {
@@ -86,21 +86,37 @@ export function NewsWidget() {
       <NewsScene className="absolute inset-x-0 top-0 h-32" />
       <Header />
       <div className="relative flex min-w-0 flex-1 flex-col gap-3 p-5">
-        {topics.length > 1 && (
-          <ScrollRow current={current} className="-mx-1 flex min-w-0 gap-1.5 px-1" role="group" aria-label="Topics">
-            {[null, ...topics].map((t) => (
-              <button
-                key={t ?? "all"}
-                type="button"
-                aria-pressed={current === t}
-                className="min-h-11 shrink-0 cursor-pointer rounded-full border border-line px-3.5 text-sm font-medium whitespace-nowrap text-muted aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                onClick={() => setTopic(t)}
-              >
-                {t ? TOPIC_LABELS[t] : "All"}
-              </button>
-            ))}
-          </ScrollRow>
-        )}
+        {/* Topic chips scroll sideways; "More" stays at the end of the row. */}
+        <div className="flex min-w-0 items-center gap-2">
+          {topics.length > 1 && (
+            <ScrollRow current={current} className="-ml-1 flex min-w-0 flex-1 gap-1.5 pl-1" role="group" aria-label="Topics">
+              {[null, ...topics].map((t) => (
+                <button
+                  key={t ?? "all"}
+                  type="button"
+                  aria-pressed={current === t}
+                  className="min-h-11 shrink-0 cursor-pointer rounded-full border border-line px-3.5 text-sm font-medium whitespace-nowrap text-muted aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  onClick={() => setTopic(t)}
+                >
+                  {t ? TOPIC_LABELS[t] : "All"}
+                </button>
+              ))}
+            </ScrollRow>
+          )}
+          <button
+            type="button"
+            className="btn ml-auto min-h-11 shrink-0"
+            aria-label="More headlines"
+            aria-haspopup="dialog"
+            disabled={!stories.length}
+            onClick={(e) => {
+              moreRef.current = e.currentTarget;
+              setMore(true);
+            }}
+          >
+            More
+          </button>
+        </div>
 
         {loading && !data ? (
           <ul className="grid gap-4" aria-busy="true" aria-label="Loading headlines">
@@ -128,21 +144,6 @@ export function NewsWidget() {
             Couldn&apos;t load {failed.map((f) => f.name).join(", ")}.
           </p>
         )}
-
-        <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-          <button
-            type="button"
-            className="btn min-h-11"
-            aria-haspopup="dialog"
-            disabled={!stories.length}
-            onClick={(e) => {
-              moreRef.current = e.currentTarget;
-              setMore(true);
-            }}
-          >
-            More
-          </button>
-        </div>
       </div>
 
       {now && (
