@@ -3,6 +3,7 @@
 import type { AuthChangeEvent, RealtimeChannel, Session, SupabaseClient } from "@supabase/supabase-js";
 import { cloudEnabled, supabase } from "./supabase";
 import { CHECKIN_PREFIX, mergeCheckIn } from "./checkinModel";
+import { FITNESS_PREFIX, mergeItems } from "./fitnessModel";
 import { resolveRemote, stable, type Merge } from "./syncMerge";
 
 /*
@@ -110,9 +111,13 @@ const localKeys = () => storageKeys().filter((k) => k.startsWith(PREFIX)).map((k
 
 /**
  * Keys merged part by part instead of last write wins (see syncMerge.ts): a check-in day, so a tick
- * on the phone and a close-out on the Mac both survive.
+ * on the phone and a close-out on the Mac both survive; the Fitness maps (`fitness:prs`, saved,
+ * types) item by item, so PRs logged on two devices both stay.
  */
-const MERGES: [prefix: string, merge: Merge][] = [[CHECKIN_PREFIX, mergeCheckIn]];
+const MERGES: [prefix: string, merge: Merge][] = [
+  [CHECKIN_PREFIX, mergeCheckIn],
+  [FITNESS_PREFIX, mergeItems],
+];
 const mergeFor = (key: string) => MERGES.find(([p]) => key.startsWith(p))?.[1] ?? null;
 
 // ---------- per-key sync metadata ----------

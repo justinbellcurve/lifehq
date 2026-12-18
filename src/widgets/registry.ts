@@ -1,4 +1,4 @@
-import { CheckCircleIcon, CloudSunIcon, NewspaperIcon, PlaneIcon, TrainIcon, TrophyIcon, WaveIcon } from "@/components/icons";
+import { CheckCircleIcon, CloudSunIcon, DumbbellIcon, NewspaperIcon, PlaneIcon, TrainIcon, TrophyIcon, WaveIcon } from "@/components/icons";
 import type { WidgetDefinition } from "./types";
 import { GreetingWidget } from "./GreetingWidget";
 import { CheckInWidget } from "./CheckInWidget";
@@ -12,6 +12,8 @@ import { TransitSettings } from "./transit/TransitSettings";
 import { NewsWidget } from "./NewsWidget";
 import { SportsSettings } from "./sports/SportsSettings";
 import { NewsSettings } from "./news/SourcePicker";
+import { FitnessWidget } from "./FitnessWidget";
+import { FitnessSettings } from "./fitness/FitnessSettings";
 
 /**
  * Every module on the home screen. Order here = the default order (each person can reorder, remove
@@ -70,6 +72,16 @@ export const widgets: WidgetDefinition[] = [
     bleed: true,
     Component: NewsWidget,
     Settings: NewsSettings,
+  },
+  {
+    id: "fitness",
+    title: "Fitness",
+    description: "Your gym week from check-ins, an exercise library and personal records.",
+    Icon: DumbbellIcon,
+    width: { min: 3, def: 6 },
+    bleed: true,
+    Component: FitnessWidget,
+    Settings: FitnessSettings,
   },
 ];
 

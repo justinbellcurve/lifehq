@@ -186,3 +186,15 @@ export const NewspaperIcon = make(
     <path d="M16 9h3v9.5a1.5 1.5 0 0 1-3 0M8 9h5M8 12.5h5M8 16h3" />
   </>,
 );
+/** A dumbbell, side on (the Fitness widget's icon). */
+export const DumbbellIcon = make(<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" />);
+/** A flexed arm, our own line drawing (a personal record). */
+export const FlexIcon = make(
+  <>
+    <path d="M2.5 14.5c2-.5 2.8-5.3 6.8-5.3 2.6 0 4.1 1.8 4.6 3.8" />
+    <path d="M13.6 12.6 12.4 8.6" />
+    <path d="M2.5 20h10.8c3.8 0 6.7-1.8 6.7-5 0-.9-.2-1.7-.6-2.5L17 8.2" />
+    <path d="M12.4 8.6c-1.3-.4-1.9-1.8-1.4-3l.5-1.2c.4-1 1.5-1.5 2.5-1.2l2.4.8c1 .3 1.6 1.4 1.3 2.5L17 8.2" />
+    <path d="m13 5.6 2.2.7" />
+  </>,
+);

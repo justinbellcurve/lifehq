@@ -21,7 +21,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   optional `Settings` (the widget's own settings, e.g. Trip's home airports) and `fixed` (the greeting: always
   first, never moved or removed, as it holds the menu).
 - Every widget has its own original illustrated scene, drawn in code in the LifeHQ colours (forest, teal, sun),
-  with light and dark versions (like `WeatherScene`, `CheckInScene`, the transit scenes, `NewsScene`): it fills the
+  with light and dark versions (like `WeatherScene`, `CheckInScene`, the transit scenes, `NewsScene`, `FitnessScene`): it fills the
   empty state and is the card's header band (title and pencil on it, text AA). Never a plain card; a new widget
   includes its scene from the start. No logos, wordmarks or real brands in the art; motion stops with reduced motion.
 - Keep cards compact (desktop and 375px): nothing repeated on every row (e.g. GO's board drops a destination that
@@ -32,7 +32,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 - Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else: it shows up at the
   end of everyone's dashboard, and in Menu > Widget settings with Hide on mobile and Remove widget for free. A widget's root should grow (`flex-1`): cards in a row share its height.
 - Widths (desktop only; below lg every widget is full width): check-in min 50% (default 75%), weather 25% (25%),
-  trip 50% (50%), My teams, Transit and News 25% (50%). Each card is a `@container` (the Tile's section) and lays
+  trip 50% (50%), My teams, Transit, News and Fitness 25% (50%). Each card is a `@container` (the Tile's section) and lays
   itself out by its own width, never the viewport's: use container variants (`@sm:`, `@max-xs:`), not `sm:`/`lg:`,
   inside a widget. Under 20rem (a 25% card) it's phone-like and stacks rather than cuts: GO's destination goes under
   its time, weather's icon above the city, headers wrap the badge/label and buttons under the title, and `.truncate`
@@ -387,6 +387,44 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   (no logos or paper names); sky, hills and sill stretch, the sun and still life keep their shape, anchored right;
   the steam drifts (`.news-steam`, none with reduced motion). No image, or one that fails: `SceneTile`, a crop of
   the same scene (still), the thumbnail's size, so rows stay even. Text on the scene is AA in both themes (checked).
+- Fitness (`src/widgets/FitnessWidget.tsx`, title "Fitness"; parts in `src/widgets/fitness/`): the gym week from
+  check-ins, an exercise library and personal records (no workout logging or weigh-ins yet). Exercises: Free Exercise
+  DB (github.com/yuhonas/free-exercise-db), **exercise data public domain (The Unlicense); its images are not used**
+  (the project says not to assume they're public domain, its issue #13), so we draw our own `BodyMap` (front and back
+  figure, primary muscles full teal, secondary lighter, one labelled image for screen readers). `node
+  scripts/build-exercises.mjs` (pinned to a release, v1.1.0, 887 exercises) writes `src/data/exercises.json` (trimmed:
+  no images; source and licence inside), loaded lazily (`loadExercises`, like airports). `src/lib/exerciseMap.ts`
+  (pure, tested in `exerciseMap.test.ts`, the one place for the mapping): muscles → Chest, Back (lats, middle back,
+  traps), Shoulders (+ neck), Biceps, Triceps, Forearms, Core (abs, lower back), Glutes (+ abductors), Quads
+  (+ adductors), Hamstrings, Calves, plus Full body for cardio/plyometrics/olympic/strongman or 3+ primary parts; the
+  muscle filter matches primary parts only. Equipment → Machine, Cable, Free weights (dumbbell, barbell, kettlebells,
+  e-z bar, medicine ball), Bench (from the name: bench/incline/decline; the source has none), Bands, No equipment; foam
+  roll, exercise ball and "other" get no chip and show their own word. Record type from the data: cardio, stretching or
+  a static hold → time; body only → reps; else weight × reps; changeable per exercise (synced `fitness:types`).
+  `filterExercises` (muscle AND equipment AND every search word, accents ignored, Saved, My PRs) and `dailyPick` (the
+  group rotates daily through all 12; a stable pick among beginner/intermediate strength exercises). Pure rules in
+  `src/lib/fitnessModel.ts` (tested in `fitness.test.ts`): synced `fitness` `{ v: 1, goal: 3, unit: "lb" }` (last
+  write wins) and three item maps `{ v: 1, items: { [id]: { ..., at } } }`: `fitness:saved` (`{ on, at }`),
+  `fitness:types`, `fitness:prs` (`{ ex, kind, kg?, reps?, sec?, date, note?, at, created }`). Every `fitness:` key is
+  in `sync.ts` MERGES (`mergeItems`: per item, newer `at` wins, ties broken the same on every device), so PRs logged on
+  two devices both stay. A delete keeps a marker `{ deleted, ex, at }` for a year (`TOMBSTONE_MS`; pruned only on a
+  local write, never in a merge) so a device offline for months can't bring it back; Undo writes the old copy with a
+  newer `at`. Weights are kg, exact (`KG_PER_LB` = 0.45359237, never rounded when stored); the display rounds to one
+  decimal (185 lb → 83.9 kg → 185 lb), and an edit that doesn't touch the weight keeps the stored kg. `compare`:
+  heavier, or the same weight for more reps; most reps; longest time. `prIds`: an entry beats every earlier one of that
+  exercise and kind, ordered by the day done then when logged (an exact tie isn't a PR; the first entry is the first
+  record). `gymWeek`: Monday to Sunday from `checkin:` days (`readDay`, so old check-ins count), "Went" only. Card
+  (bleed): the empty state (the full scene, "Your gym week", Browse exercises) only until the first ever gym check-in
+  or PR (`everWent`), so it never empties on a Monday; else a 128px scene band with the title and pencil, the week's 7
+  dots (filled on gym days, dashed ahead, today underlined, each day for screen readers) with "N of goal visits",
+  Exercise of the day (opens it), the latest PR in one line with `FlexIcon` ("New PR: Bench press, 185 lb × 5, Tue";
+  opens it), Browse exercises. Panel: the library ("Check your form, and start light.", search, muscle and equipment
+  chips, Saved, My PRs, the count, 50 rows at a time, a credit line) → an exercise (save star, equipment, level, record
+  type, body map, records: best, a trend line from 3 entries, history newest first with New PR, edit and delete with
+  Undo; numbered steps) → Log a PR / Edit PR (`PrForm`: type, weight in the chosen unit + reps, reps, or min:sec; date
+  today by default and never ahead; note). Settings (`FitnessSettings`): weekly goal 1–7, units lb/kg.
+  `FitnessScene`: a dumbbell resting on the horizon with the sun rising behind it (the logo's echo), a kettlebell and a
+  bench; static. Text on it AA in both themes (checked).
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
