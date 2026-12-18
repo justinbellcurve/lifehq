@@ -3,7 +3,7 @@
 import { dateLabel, useTtcLive, useTtcStation } from "@/lib/transit";
 import { wallAt } from "@/lib/transitModel";
 import type { TtcAlerts, TtcStationView } from "@/lib/transitTypes";
-import { badgeText, clockMinutes, directionNow, everyLabel, type LineAlert } from "@/lib/ttcModel";
+import { badgeText, clockMinutes, directionNow, everyLabel, splitLineStatus, type LineAlert } from "@/lib/ttcModel";
 
 /*
  * Pieces of the TTC tab shared by the card and the panel: line badges, each line's status from the
@@ -26,26 +26,43 @@ export function LineBadge({ line, size = "md" }: { line: Line; size?: "sm" | "md
 }
 
 /**
- * One row per line: "No alerts" or the first current alert's summary. If alerts fail to load it
- * says so (never "No alerts"); planned alerts only count once they start.
+ * Lines with a current alert get their own row (the first alert's summary), listed first; the rest
+ * share one row of badges and "No alerts" (wraps when narrow). If alerts fail to load it says so,
+ * never "No alerts"; planned alerts only count once they start.
  */
 export function LineStatus({ alerts, error, compact = false }: { alerts: TtcAlerts | null; error: boolean; compact?: boolean }) {
   if (!alerts) return <p className="text-sm text-muted">{error ? "Alerts are unavailable right now. Service may be affected." : "Checking service alerts…"}</p>;
+  const { affected, clear } = splitLineStatus(alerts.lines, alerts.alerts);
   return (
     <ul className="grid gap-1.5" aria-label="Line status">
-      {alerts.lines.map((l) => {
+      {affected.map((l) => {
         const now = alerts.alerts.filter((a) => a.line === l.id && a.timing === "current");
         return (
           <li key={l.id} className="flex items-start gap-2 text-sm">
             <LineBadge line={l} size="sm" />
             <span className="sr-only">{l.name}:</span>
-            <span className={`min-w-0 flex-1 ${now.length ? "font-semibold" : "text-ink/80"} ${compact ? "truncate" : ""}`}>
-              {now.length ? now[0].summary : "No alerts"}
+            <span className={`min-w-0 flex-1 font-semibold ${compact ? "truncate" : ""}`}>
+              {now[0].summary}
               {now.length > 1 && <span className="font-normal text-ink/80"> · +{now.length - 1} more</span>}
             </span>
           </li>
         );
       })}
+      {clear.length > 0 && (
+        <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-clear-lines>
+          <span className="flex flex-wrap gap-1">
+            {clear.map((l) => (
+              <span key={l.id} className="inline-flex">
+                <LineBadge line={l} size="sm" />
+                <span className="sr-only">Line {l.id}, no alerts</span>
+              </span>
+            ))}
+          </span>
+          <span className="text-ink/80" aria-hidden="true">
+            No alerts
+          </span>
+        </li>
+      )}
     </ul>
   );
 }

@@ -283,6 +283,18 @@ export function alertTiming(a: { periods: { start?: number; end?: number }[] }, 
 }
 
 /**
+ * The card's status rows: lines with a current alert keep their own row (listed first, in line
+ * order); the others share one "No alerts" row. Planned alerts don't count until they start.
+ */
+export function splitLineStatus<L extends { id: string }>(
+  lines: readonly L[],
+  alerts: readonly { line: string; timing: string }[],
+): { affected: L[]; clear: L[] } {
+  const hit = new Set(alerts.filter((a) => a.timing === "current").map((a) => a.line));
+  return { affected: lines.filter((l) => hit.has(l.id)), clear: lines.filter((l) => !hit.has(l.id)) };
+}
+
+/**
  * Per line, a short summary: the effect, then the stations it covers in line order ("No service:
  * St George to Broadview", "Reduced service at Bloor-Yonge") or, without stations, the alert's own
  * headline without its "Line 1 Yonge-University:" prefix.

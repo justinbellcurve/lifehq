@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { decodeFeed, encodeMessage } from "./gtfsRealtime.ts";
 import {
+  splitLineStatus,
   badgeText,
   clockMinutes,
   directionNow,
@@ -126,6 +127,14 @@ describe("live arrivals", () => {
 });
 
 describe("alerts", () => {
+  it("status rows: lines with alerts on their own, the rest share one row", () => {
+    const lines = ["1", "2", "4", "5", "6"].map((id) => ({ id }));
+    const ids = (r: { affected: { id: string }[]; clear: { id: string }[] }) => [r.affected.map((l) => l.id).join(), r.clear.map((l) => l.id).join()];
+    assert.deepEqual(ids(splitLineStatus(lines, [])), ["", "1,2,4,5,6"]);
+    assert.deepEqual(ids(splitLineStatus(lines, [{ line: "2", timing: "current" }, { line: "4", timing: "planned" }, { line: "2", timing: "current" }])), ["2", "1,4,5,6"]);
+    assert.deepEqual(ids(splitLineStatus(lines, lines.map((l) => ({ line: l.id, timing: "current" })))), ["1,2,4,5,6", ""], "every line affected: no shared row");
+  });
+
   const data: Pick<TtcData, "lines" | "stations"> = {
     lines: [{ id: "2", name: "Line 2", color: "#008000", text: "#fff", stations: ["a", "b", "c", "d"] }],
     stations: ["a", "b", "c", "d"].map((id, i) => ({

@@ -200,7 +200,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   failure → 502 and the card says "Alerts are unavailable", never "No alerts"), live arrivals for Lines 1, 2, 4 only
   (polled Dec 2026: steady countdowns, but ~1 reply in 4 empty and Line 4 thin; so an empty reply never replaces the
   last good one, a feed > 2 min old is ignored, passed / > 60 min times dropped, and a platform needs ≥ 2 trains, else
-  the schedule). Routes `/api/transit/ttc/{station,live,alerts}`. Card (`TtcCard`): a status row per line, Home /
+  the schedule). Routes `/api/transit/ttc/{station,live,alerts}`. Card (`TtcCard`): status rows (`splitLineStatus`): a line with a current alert gets its own row, listed first; the rest share one row of badges + "No alerts" (each badge labelled "Line N, no alerts"; wraps when narrow; none if every line has an alert; "Alerts are unavailable" alone if they failed), Home /
   Nearest, each direction "Live 2, 7, 15 min" or "Every 4–5 min", "Closed · First train …"; before the first schedule
   starts it says when ("Schedule starts Sun, Dec 20"), never "Closed". No trip planner on this tab. Panel (`TtcPanel`):
   `TtcMap` (our own, from coordinates: drag, pinch, wheel, ± and Show all; a tap picks the nearest station within 22
@@ -348,7 +348,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   }] }`; empty → "No news yet" + "Add sources" (outlets grouped Canada / International, each expands to its sections,
   ticks save at once); the pencil has the same list plus "Add a feed by URL" (checked on the server, its name shown,
   then Add). Card (bleed): a 128px band of `NewsScene` with the title and pencil, topic chips (All + the topics
-  chosen, a `ScrollRow`), the newest 5 (source · how long ago · headline, 3 lines max, new tab, noopener; `Thumb` on
+  chosen, a `ScrollRow`), the newest 4 (source · how long ago · headline, 3 lines max, new tab, noopener; `Thumb` on
   the right, 64px on phones, 72px from sm), failed sources named, More → `NewsPanel` (search, topic and source
   filters; 64px thumbnails). Empty: the scene fills the card, "No news yet" and "Add sources" on its sky. Opened
   headlines are dimmed, on this device only (`lifehq-news-read`, not synced). `NewsScene`

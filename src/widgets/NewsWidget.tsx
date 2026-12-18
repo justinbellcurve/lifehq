@@ -13,7 +13,7 @@ import { NewsPanel, StoryLink } from "./news/NewsPanel";
 import { NewsScene } from "./news/NewsScene";
 import { SourcePicker } from "./news/SourcePicker";
 
-const ON_CARD = 5;
+const ON_CARD = 4;
 
 /** The 128px band of the scene with the title and the pencil on it (the card is a bleed widget). */
 function Header() {
@@ -26,7 +26,7 @@ function Header() {
 }
 
 /**
- * Headlines from the outlets' own RSS feeds: topic chips (All plus the topics chosen), the newest five, each with a thumbnail
+ * Headlines from the outlets' own RSS feeds: topic chips (All plus the topics chosen), the newest four, each with a thumbnail
  * (source, how long ago, the headline as published; each opens the story on the outlet's site in a
  * new tab, and looks opened afterwards on this device), "More" for the full list. Starts empty with
  * "Add sources".
