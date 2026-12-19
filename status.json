@@ -1,0 +1,102 @@
+{
+  "generated": "2026-12-19T09:50:32.420Z",
+  "today": "2026-12-19",
+  "agencies": {
+    "go": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "trips": 829,
+        "bytes": 131142
+      },
+      "schedules": [
+        {
+          "file": "go-2026-12-03-6bb86779.json",
+          "dates": [
+            "2026-12-03",
+            "2027-01-01"
+          ]
+        }
+      ]
+    },
+    "up": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "trips": 166,
+        "bytes": 114487
+      },
+      "schedules": [
+        {
+          "file": "up-2026-12-09-e81ec25a.json",
+          "dates": [
+            "2026-12-09",
+            "2027-06-07"
+          ]
+        }
+      ]
+    },
+    "ttc": {
+      "source": "new",
+      "errors": [],
+      "warnings": [
+        "starts 2026-12-20 (kept beside the current schedule)",
+        "no schedule for today; the next starts 2026-12-20"
+      ],
+      "size": {
+        "platforms": 223,
+        "bytes": 173235
+      },
+      "schedules": [
+        {
+          "file": "ttc-2026-12-20-1f44a644.json",
+          "dates": [
+            "2026-12-20",
+            "2027-01-02"
+          ]
+        }
+      ]
+    },
+    "via": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "trips": 83,
+        "bytes": 91372
+      },
+      "schedules": [
+        {
+          "file": "via-2026-11-02-467ae0f1.json",
+          "dates": [
+            "2026-11-02",
+            "2027-03-03"
+          ]
+        }
+      ]
+    },
+    "miway": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "stops": 3125,
+        "routes": 67,
+        "stop times": 1835325,
+        "drop-off only": 106953,
+        "stops without boarding": 73
+      },
+      "schedules": [
+        {
+          "file": "miway-2026-11-17-e61b92cf",
+          "dates": [
+            "2026-11-17",
+            "2027-02-21"
+          ]
+        }
+      ]
+    }
+  }
+}
