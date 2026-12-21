@@ -558,3 +558,25 @@ html:has(.slide-panel[open]) {
     hyphens: auto;
   }
 }
+
+/* Birthdays scene: the candle flames flicker gently (none with reduced motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .bday-flame {
+    animation: bday-flame 1.9s ease-in-out infinite;
+  }
+}
+@keyframes bday-flame {
+  0%,
+  100% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  30% {
+    transform: scale(0.92, 1.08) rotate(-3deg);
+    opacity: 0.9;
+  }
+  60% {
+    transform: scale(1.05, 0.95) rotate(2deg);
+    opacity: 1;
+  }
+}

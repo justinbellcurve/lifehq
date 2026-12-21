@@ -1,4 +1,4 @@
-import { CheckCircleIcon, CloudSunIcon, DumbbellIcon, NewspaperIcon, PlaneIcon, TrainIcon, TrophyIcon, WaveIcon } from "@/components/icons";
+import { CakeIcon, CheckCircleIcon, CloudSunIcon, DumbbellIcon, NewspaperIcon, PlaneIcon, TrainIcon, TrophyIcon, WaveIcon } from "@/components/icons";
 import type { WidgetDefinition } from "./types";
 import { GreetingWidget } from "./GreetingWidget";
 import { CheckInWidget } from "./CheckInWidget";
@@ -15,6 +15,8 @@ import { SportsNotifications } from "./sports/SportsSettings";
 import { NewsSettings } from "./news/SourcePicker";
 import { FitnessWidget } from "./FitnessWidget";
 import { FitnessSettings } from "./fitness/FitnessSettings";
+import { BirthdaysWidget } from "./BirthdaysWidget";
+import { BirthdayNotifications } from "./birthdays/BirthdayNotifications";
 
 /**
  * Every module on the home screen. Order here = the default order (each person can reorder, remove
@@ -84,6 +86,16 @@ export const widgets: WidgetDefinition[] = [
     bleed: true,
     Component: FitnessWidget,
     Settings: FitnessSettings,
+  },
+  {
+    id: "birthdays",
+    title: "Birthdays",
+    description: "Today's birthdays and the next ones coming up, from your contacts or added by hand.",
+    Icon: CakeIcon,
+    width: { min: 3, def: 6 },
+    bleed: true,
+    Component: BirthdaysWidget,
+    Notifications: BirthdayNotifications,
   },
 ];
 

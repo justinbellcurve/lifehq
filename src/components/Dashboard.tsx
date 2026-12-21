@@ -2,6 +2,7 @@
 
 import { ZoneBanner } from "@/components/profile/ZoneBanner";
 import { GameAlert } from "@/components/sports/GameAlert";
+import { BirthdayAlert } from "@/components/birthdays/BirthdayAlert";
 import {
   closestCenter,
   DndContext,
@@ -245,6 +246,7 @@ export function Dashboard() {
 
       {!editing && <ZoneBanner />}
       {!editing && <GameAlert />}
+      {!editing && <BirthdayAlert />}
 
       {editing && <EditBar doneRef={doneRef} onAdd={openAdd} onDone={finish} />}
 

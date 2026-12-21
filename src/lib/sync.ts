@@ -6,6 +6,7 @@ import { CHECKIN_PREFIX, mergeCheckIn } from "./checkinModel";
 import { FITNESS_PREFIX } from "./fitnessModel";
 import { mergeItems } from "./itemMap";
 import { NOTIFY_PREFIX } from "./notifyModel";
+import { BIRTHDAYS_PREFIX } from "./birthdayModel";
 import { resolveRemote, stable, type Merge } from "./syncMerge";
 
 /*
@@ -115,12 +116,14 @@ const localKeys = () => storageKeys().filter((k) => k.startsWith(PREFIX)).map((k
  * Keys merged part by part instead of last write wins (see syncMerge.ts): a check-in day, so a tick
  * on the phone and a close-out on the Mac both survive; the Fitness maps (`fitness:prs`, saved,
  * types) item by item, so PRs logged on two devices both stay; the notification centre
- * (`notifications:inbox`) item by item, so read state matches across devices.
+ * (`notifications:inbox`) item by item, so read state matches across devices; Birthdays
+ * (`birthdays:people`) person by person.
  */
 const MERGES: [prefix: string, merge: Merge][] = [
   [CHECKIN_PREFIX, mergeCheckIn],
   [FITNESS_PREFIX, mergeItems],
   [NOTIFY_PREFIX, mergeItems],
+  [BIRTHDAYS_PREFIX, mergeItems],
 ];
 const mergeFor = (key: string) => MERGES.find(([p]) => key.startsWith(p))?.[1] ?? null;
 

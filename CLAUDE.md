@@ -476,6 +476,39 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   today by default and never ahead; note). Settings (`FitnessSettings`): weekly goal 1–7, units lb/kg.
   `FitnessScene`: a dumbbell resting on the horizon with the sun rising behind it (the logo's echo), a kettlebell and a
   bench; static. Text on it AA in both themes (checked).
+- Birthdays (`src/widgets/BirthdaysWidget.tsx`, title "Birthdays", bleed; parts in `src/widgets/birthdays/`; pure logic in
+  `src/lib/birthdayModel.ts` and `src/lib/vcard.ts`, tested in `birthdays.test.ts`; made-up names, example.com and
+  555 numbers only, never a real .vcf in the repo). People: synced `birthdays:people` `{ v: 1, items: { [id]: { name,
+  birthday: { month, day, year? }, phones: [{ number, label? }], email?, note?, fav?, source: import|hand, uid?,
+  edited?: [name|birthday|phones|email], created, at } } }`, merged per person (`itemMap.ts`, sync.ts MERGES). A delete
+  leaves `{ deleted, match, at }` for a year: `match` holds only hashes of the UID and of name + month-day, never the
+  name. Dates are calendar dates in the profile time zone (`useBirthdayToday`; never the 3 a.m. LifeHQ day: at
+  12:30 a.m. on the day it's "Today"); Feb 29 is Feb 28 in other years, on the card and for the alert. Import
+  (`ImportView`): a .vcf read in the browser (`parseVcf`: vCard 2.1/3.0/4.0, folded lines, quoted-printable,
+  base64, escapes, groups, `tel:` URIs; BDAY with or without year, `--MM-DD`, times, text dates, Apple's 1604 or
+  X-APPLE-OMIT-YEAR = no year); only FN/N, BDAY, TEL, EMAIL and UID lines are ever decoded, and a card without a
+  usable birthday (or a name) is dropped as soon as its END is read. The preview lives in the component's state only
+  (never stored or synced; Cancel, Back or closing drops it): "N people with birthdays found", each ticked except
+  "Previously removed" (a deleted person matched by UID or name + birthday: added back only if ticked); "Already
+  added" / "Update" otherwise. Matching: UID, else name (case, accents and spaces ignored) + month-day; an imported
+  person's id is a hash of the same, so two devices importing one file never duplicate; a re-import never touches
+  `edited` fields, the favourite or the note. The import screen says where to export from (Mac, iCloud, Google,
+  Outlook). Card: today ("Today is Alex's 30th birthday!", the ordinal only with a year; "Send them a message" when
+  there's a phone), Recently (last 7 days) and Coming up (next 4), each person once, favourites starred; "View
+  birthdays" and Add. Empty: the full scene, Import contacts and Add a birthday. Panel (`BirthdaysPanel`, shared by
+  the card and the banner): search, sort by next birthday or name, Favourites; a person (date, age, days until,
+  star, contact options, Edit, Delete with Undo); Add / Edit (`PersonForm`, inline errors); "Message <name>"
+  (`ContactOptions`: per number "Send a text", an `sms:` link with "Happy birthday!" filled in, `&body=` on Apple
+  devices, `?body=` elsewhere, and Copy number; Send an email, `mailto:`). Notifications section
+  (`BirthdayNotifications`): "Notify me on favourites' birthdays", synced `notifications.birthdays` `{ v: 1,
+  favourites: { on: false, push: true } }`, off by default. `BirthdayAlert` (top of the dashboard, beside the game
+  alerts, not in edit mode): starred people only, from 8:00 a.m. in the profile zone until midnight there
+  (`dueBirthdayAlerts`; a first open later that day still shows it, a missed day never does), with Send them a
+  message; also a notification (`birthday:<id>:<year>`, its time 8:00 there, so the same on every device), which it
+  opens (it registers the "birthdays" opener, so that works with the widget hidden). X closes it on every device
+  (synced `alerts:birthdays`, pruned after 2 days). `BirthdayScene`: a cake with candles and a few balloons at
+  sunrise; under 20rem the cake alone, smaller (the header wraps its buttons there); the flames flicker
+  (`.bday-flame`), nothing moves with reduced motion.
 - Toasts render inside the open modal panel (the page behind a `showModal` dialog is inert).
 - Theme: colour tokens in `src/app/globals.css` (`bg surface sunk ink muted line accent sun sun-fill good warn danger`;
   `sun` for text/icons, `sun-fill` for shapes), with light and dark palettes. Reuse `.card .label .field .btn
