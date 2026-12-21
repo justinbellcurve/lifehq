@@ -1,6 +1,6 @@
 "use client";
 
-import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { useRef, useState, type MouseEvent } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@/components/icons";
 import { CappedDots } from "@/components/CappedDots";
@@ -159,6 +159,7 @@ function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, 
   const day = data && today ? nextDays(data.daily, today, 1)[0] : undefined;
   const alerts = data ? activeAlerts(data.alerts, now.getTime()) : [];
   const theme = sceneTheme(c?.isDay ?? true);
+  useTileSummary(c && condition ? `${entry.name} · ${deg(c.temp)} ${conditionLabel(condition, c.isDay, c.code)}` : entry.name);
 
   return (
     <div

@@ -335,3 +335,23 @@ export function weekNumbers(days: Record<string, Day | null | undefined>, today:
   }
   return { finished, set, gym, mood: moods.length ? Math.round((moods.reduce((a, b) => a + b, 0) / moods.length) * 10) / 10 : null };
 }
+
+// ---------- settings ----------
+
+/** Check-in's own settings (synced): "Collapse after I close out the day", on by default (phones only). */
+export const CHECKIN_SETTINGS_KEY = "checkinSettings";
+export interface CheckinSettings {
+  v: 1;
+  collapseAfterClose: boolean;
+}
+export function readCheckinSettings(raw: unknown): CheckinSettings {
+  const r = raw && typeof raw === "object" ? (raw as Partial<CheckinSettings>) : {};
+  return { v: 1, collapseAfterClose: typeof r.collapseAfterClose === "boolean" ? r.collapseAfterClose : true };
+}
+
+/**
+ * Check-in's collapse rule on a phone (`isCollapsed`'s `auto`): with the setting on, collapsed once the
+ * day's evening part is done (whichever device closed it out); null with the setting off (no rule).
+ */
+export const checkinAutoCollapse = (settings: CheckinSettings, day: Day | null | undefined): boolean | null =>
+  settings.collapseAfterClose ? !!day?.evening : null;

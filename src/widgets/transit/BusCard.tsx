@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { LocateIcon, StarIcon } from "@/components/icons";
 import { ScrollRow } from "@/components/ScrollRow";
 import { nearestStops, type BusStopRow } from "@/lib/busModel";
-import { dateLabel, useBusNetwork, useBusStop, useTransitSettings, type ShownTab } from "@/lib/transit";
+import { useTileSummary } from "@/components/dashboard/WidgetSettingsButton";
+import { clock, dateLabel, useBusNetwork, useBusStop, useTransitSettings, type ShownTab } from "@/lib/transit";
 import { useCurrentLocation } from "@/lib/weather";
 import { AlertBadge, StopArrivals, StopSearch, stopLine } from "./busParts";
 import type { PanelStart } from "./TransitPanel";
@@ -36,6 +37,14 @@ export function BusCard({ tab, now, today, onOpen }: { tab: ShownTab; now: Date;
   const nowMs = now.getTime();
   const own = saved.find((s) => s.id === stopId);
   const routes = net.data?.routes ?? [];
+
+  // The collapsed card's line (phones): the next bus you can catch here, as a clock time (live
+  // polling waits while collapsed, so "in 4 min" would go stale).
+  const soonest = (stop.data?.groups ?? [])
+    .flatMap((g) => g.arrivals.filter((a) => !a.cancelled && !a.skipped && a.time >= nowMs - 30_000).map((a) => ({ g, a })))
+    .sort((x, y) => x.a.time - y.a.time)[0];
+  const stopName = row ? (own?.name ?? row[2]) : null;
+  useTileSummary(stopName ? (soonest ? `${stopName}: ${soonest.g.title} at ${clock(soonest.a.time)}` : stopName) : saved.length ? null : "No stops saved yet");
 
   const pick = (s: BusStopRow) => {
     setLooking(saved.some((x) => x.id === s[0]) ? null : s[0]);

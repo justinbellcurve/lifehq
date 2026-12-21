@@ -41,15 +41,15 @@ const departuresRemote = createRemote<{ departures: Departure[]; stale: string[]
 const tripRemote = createRemote<TripDetail>({ freshMs: 6 * 3_600_000 });
 const ridesRemote = createRemote<{ rides: Ride[]; stale: string[] }>({ freshMs: 30 * 60_000 });
 const ttcStationRemote = createRemote<TtcStationView>({ freshMs: 30 * 60_000 });
-const ttcLiveRemote = createRemote<TtcLive>({ freshMs: 30_000, retryMs: 30_000 });
+const ttcLiveRemote = createRemote<TtcLive>({ freshMs: 30_000, retryMs: 30_000, fast: true });
 const ttcAlertsRemote = createRemote<TtcAlerts>({ freshMs: 60_000, retryMs: 60_000 });
 const nextRemote = createRemote<NextTrains>({ freshMs: 10 * 60_000 });
 // Buses: stops and routes for search (hours), and a stop's or route's live view every 30 s, only
 // while it's on screen and the page is visible (the server shares one fetch of the feeds).
 const busNetworkRemote = createRemote<BusNetwork>({ freshMs: 6 * 3_600_000 });
-const busStopRemote = createRemote<BusStopView>({ freshMs: 30_000, retryMs: 30_000 });
+const busStopRemote = createRemote<BusStopView>({ freshMs: 30_000, retryMs: 30_000, fast: true });
 const busDayRemote = createRemote<BusDay>({ freshMs: 6 * 3_600_000 });
-const busRouteRemote = createRemote<BusRouteView>({ freshMs: 30_000, retryMs: 30_000 });
+const busRouteRemote = createRemote<BusRouteView>({ freshMs: 30_000, retryMs: 30_000, fast: true });
 const busAlertsRemote = createRemote<{ alerts: BusAlert[] }>({ freshMs: 60_000, retryMs: 60_000 });
 
 /** A bus agency's stops and routes (for search and Nearest, on this device). */

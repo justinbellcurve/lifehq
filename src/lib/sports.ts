@@ -100,7 +100,7 @@ export type Followed = ReturnType<typeof useFollowedTeams>;
 
 const teamsRemote = createRemote<{ teams: Team[] }>({ freshMs: 12 * 3600_000 });
 const scheduleRemote = createRemote<{ games: Game[]; venue?: Venue }>({ freshMs: 30 * 60_000 });
-const liveRemote = createRemote<{ games: Game[] }>({ freshMs: 55_000, retryMs: 55_000 });
+const liveRemote = createRemote<{ games: Game[] }>({ freshMs: 55_000, retryMs: 55_000, fast: true });
 
 const q = (params: Record<string, string | undefined>) =>
   new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1])).toString();

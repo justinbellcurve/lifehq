@@ -2,7 +2,7 @@ import { CheckCircleIcon, CloudSunIcon, DumbbellIcon, NewspaperIcon, PlaneIcon, 
 import type { WidgetDefinition } from "./types";
 import { GreetingWidget } from "./GreetingWidget";
 import { CheckInWidget } from "./CheckInWidget";
-import { ReminderSettings } from "./checkin/ReminderSettings";
+import { CheckInSettings } from "./checkin/CheckInSettings";
 import { WeatherWidget } from "./WeatherWidget";
 import { TripWidget } from "./TripWidget";
 import { SportsWidget } from "./SportsWidget";
@@ -31,7 +31,7 @@ export const widgets: WidgetDefinition[] = [
     width: { min: 6, def: 9 },
     bleed: true,
     Component: CheckInWidget,
-    Settings: ReminderSettings,
+    Settings: CheckInSettings,
   },
   {
     id: "weather",

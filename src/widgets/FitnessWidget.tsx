@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { FlexIcon, SearchIcon, StarIcon } from "@/components/icons";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
@@ -92,6 +92,7 @@ export function FitnessWidget() {
   const latestEx = latest ? byId.get(latest.ex) : undefined;
   const empty = !everWent(days) && !prs.list.length;
   const unit = settings.unit;
+  useTileSummary(week ? `${week.count} of ${settings.goal} visits this week` : null);
   // Saved ids whose exercise is in the data (once it has loaded).
   const savedCount = list ? [...saved.ids].filter((id) => byId.has(id)).length : saved.ids.size;
 

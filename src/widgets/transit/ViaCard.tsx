@@ -4,7 +4,8 @@ import { useState, type ReactNode } from "react";
 import { CloseIcon, ExternalIcon, StarIcon, SwapIcon } from "@/components/icons";
 import { ScrollRow } from "@/components/ScrollRow";
 import { Toast } from "@/components/Toast";
-import { favId, nearestStation, serviceById, useCurrentTrip, useNextTrains, useTransitSettings, type ShownTab } from "@/lib/transit";
+import { useTileSummary } from "@/components/dashboard/WidgetSettingsButton";
+import { clockIn, favId, nearestStation, serviceById, stationZone, useCurrentTrip, useNextTrains, useTransitSettings, type ShownTab } from "@/lib/transit";
 import type { Departure, Ride } from "@/lib/transitModel";
 import type { FavoriteTrip } from "@/lib/transitTabs";
 import type { TransitNetwork } from "@/lib/transitTypes";
@@ -12,7 +13,7 @@ import { useCurrentLocation } from "@/lib/weather";
 import { ScheduledLabel } from "./parts";
 import { StationSearch } from "./StationSearch";
 import type { PanelStart } from "./TransitPanel";
-import { DepartureRow, RideRow } from "./viaParts";
+import { dayUnlessToday, DepartureRow, RideRow } from "./viaParts";
 
 /** How many trains the card shows. */
 const SHOWN = 3;
@@ -223,6 +224,10 @@ function TripNext({
   const name = (id: string) => net.stations.find((s) => s.id === id)?.name ?? "…";
   const rides = next.data?.rides ?? [];
   const title = `${name(from)} to ${name(to)}`;
+  // The collapsed card's line (phones): the next train, in the boarding station's time.
+  const fz = stationZone(net, from);
+  const when = (ms: number) => [dayUnlessToday(ms, fz, now), clockIn(ms, fz)].filter(Boolean).join(" ");
+  useTileSummary(`${name(from)} → ${name(to)}${rides[0] ? `: ${when(rides[0].dep)}` : ""}`);
   return (
     <div className="grid gap-2">
       {/* A narrow card (25% on desktop) puts the buttons under the title. */}
@@ -270,6 +275,10 @@ function StationNext({ net, station, now, subtitle, onTrip }: { net: TransitNetw
   const next = useNextTrains({ station }, now, SHOWN);
   const name = net.stations.find((s) => s.id === station)?.name ?? "…";
   const deps = next.data?.departures ?? [];
+  const zone = stationZone(net, station);
+  useTileSummary(
+    deps[0] ? `${name}: ${[dayUnlessToday(deps[0].dep, zone, now), clockIn(deps[0].dep, zone)].filter(Boolean).join(" ")} to ${deps[0].dest}` : name,
+  );
   return (
     <div className="grid gap-2">
       <div>

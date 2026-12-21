@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { PlusIcon } from "@/components/icons";
 import { ScrollRow } from "@/components/ScrollRow";
 import { SlidePanel } from "@/components/SlidePanel";
@@ -46,6 +46,7 @@ export function NewsWidget() {
   const stories = data?.stories ?? [];
   const shown = filterStories(stories, { topic: current }).slice(0, ON_CARD);
   const failed = data?.failed ?? [];
+  useTileSummary(empty ? "No news yet" : stories[0] ? `${stories[0].source}: ${stories[0].title}` : null);
 
   const picker = (
     <SlidePanel open={adding} onClose={() => setAdding(false)} title="Add sources" closeLabel="Close add sources" returnFocusRef={addRef}>

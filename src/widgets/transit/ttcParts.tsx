@@ -1,5 +1,6 @@
 "use client";
 
+import { useTileSummary } from "@/components/dashboard/WidgetSettingsButton";
 import { dateLabel, useTtcLive, useTtcStation } from "@/lib/transit";
 import { wallAt } from "@/lib/transitModel";
 import type { TtcAlerts, TtcStationView } from "@/lib/transitTypes";
@@ -104,6 +105,15 @@ function Platforms({
   const nowS = Math.floor(nowMs / 1000);
   const byLine = [...new Set(view.platforms.map((p) => p.line))].sort((a, b) => Number(a) - Number(b));
   const slug = view.station.id.slice(4);
+  // The collapsed card's line (phones): the first direction's service, from the schedule (live times
+  // wait while collapsed).
+  const first = byLine.length ? view.platforms.filter((p) => p.line === byLine[0]).sort((a, b) => a.dir - b.dir)[0] : undefined;
+  const firstNow = first && directionNow((d) => first.days[d] ?? null, wall.date, wall.minutes);
+  useTileSummary(
+    first && firstNow
+      ? `${view.station.name}: Line ${first.line} toward ${first.toward}, ${firstNow.state === "open" ? everyLabel(firstNow.band).toLowerCase() : "closed"}`
+      : view.station.name,
+  );
   return (
     <div className="grid gap-3">
       {!view.covers && view.starts && (

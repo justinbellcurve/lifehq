@@ -1,6 +1,7 @@
 "use client";
 
 import { SwapIcon } from "@/components/icons";
+import { useTileSummary } from "@/components/dashboard/WidgetSettingsButton";
 import { clock, duration, minutesAway, useDepartures, useRides, weekday } from "@/lib/transit";
 import { addDays, type Departure, type Ride } from "@/lib/transitModel";
 import type { TransitNetwork } from "@/lib/transitTypes";
@@ -49,6 +50,10 @@ export function StationBoard({
   const atHub = net.hub === null || station === net.hub;
   const stale = !!todays.data?.stale.length;
   const lines = new Map(net.lines.map((l) => [l.id, l]));
+  // The collapsed card's line (phones): the next train from here.
+  useTileSummary(
+    todays.data ? (upcoming[0] ? `${name}: ${clock(upcoming[0].dep)} to ${upcoming[0].dest}` : `${name}: no more trains today`) : name,
+  );
 
   return (
     <div className="grid gap-3">
@@ -152,6 +157,9 @@ export function TripBoard({
   const upcoming = [...(todays.data?.rides ?? []), ...nextRides.filter((r) => r.service === today)].filter((r) => r.dep >= now - 30_000);
   const later = nextRides.filter((r) => r.service !== today);
   const stale = !!todays.data?.stale.length;
+  useTileSummary(
+    `${name(from)} → ${name(to)}${todays.data ? (upcoming[0] ? `: ${clock(upcoming[0].dep)}` : ": no more trains today") : ""}`,
+  );
 
   return (
     <div className="grid gap-3">

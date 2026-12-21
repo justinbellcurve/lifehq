@@ -1,7 +1,8 @@
 // Check-in days and the sync merge, on made-up priorities. Run: npm test
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cardPhase, carryOver, closeOut, mergeCheckIn, readDay, recap, setPriorities, streak, tick, weekNumbers } from "./checkinModel.ts";
+import { cardPhase, carryOver, checkinAutoCollapse, closeOut, mergeCheckIn, readCheckinSettings, readDay, recap, setPriorities, streak, tick, weekNumbers } from "./checkinModel.ts";
+import { isCollapsed } from "./collapse.ts";
 import { resolveRemote, stable } from "./syncMerge.ts";
 import { dayIn } from "./zoneTime.ts";
 
@@ -128,5 +129,34 @@ describe("week numbers", () => {
     const lastSun = closeOut(null, { mood: 1, gym: "went" }, T(22));
     const w = weekNumbers({ "2026-12-14": readDay(mon, "2026-12-14"), "2026-12-15": readDay(tue, "2026-12-15"), "2026-12-13": readDay(lastSun, "2026-12-13") }, "2026-12-17");
     assert.deepEqual(w, { finished: 1, set: 3, gym: 1, mood: 3.5 });
+  });
+});
+
+describe("Collapse after I close out the day", () => {
+  const id = () => "p1";
+  it("is on by default; a saved choice is kept", () => {
+    assert.equal(readCheckinSettings(undefined).collapseAfterClose, true);
+    assert.equal(readCheckinSettings({ v: 1, collapseAfterClose: false }).collapseAfterClose, false);
+    assert.equal(readCheckinSettings({ v: 1, collapseAfterClose: "no" }).collapseAfterClose, true);
+  });
+  it("collapses from the data: closed out on another device collapses it here", () => {
+    const on = readCheckinSettings(undefined);
+    const morning = readDay(setPriorities(null, ["Call the bank"], "2026-12-17T13:00:00.000Z", id), "2026-12-17");
+    assert.equal(checkinAutoCollapse(on, morning), false);
+    // The Mac closed out the day; the phone reads the synced day.
+    const closed = readDay(closeOut(setPriorities(null, ["Call the bank"], "2026-12-17T13:00:00.000Z", id), { mood: 4 }, "2026-12-18T02:00:00.000Z"), "2026-12-17");
+    assert.equal(checkinAutoCollapse(on, closed), true);
+    assert.equal(isCollapsed(undefined, "2026-12-17", checkinAutoCollapse(on, closed)), true);
+    // Expanded by hand today: stays open today.
+    assert.equal(isCollapsed({ collapsed: false, day: "2026-12-17" }, "2026-12-17", checkinAutoCollapse(on, closed)), false);
+    // At 3 a.m. it's a new day with no evening yet: open again, nothing stored to clear.
+    assert.equal(isCollapsed({ collapsed: false, day: "2026-12-17" }, "2026-12-18", checkinAutoCollapse(on, undefined)), false);
+  });
+  it("an old-style check-in counts as closed", () => {
+    const old = readDay({ mood: 3, gym: "went", savedAt: "2026-12-17T22:00:00.000Z" }, "2026-12-17");
+    assert.equal(checkinAutoCollapse(readCheckinSettings(undefined), old), true);
+  });
+  it("with the setting off there's no rule", () => {
+    assert.equal(checkinAutoCollapse(readCheckinSettings({ v: 1, collapseAfterClose: false }), undefined), null);
   });
 });

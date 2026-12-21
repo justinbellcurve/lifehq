@@ -1,6 +1,6 @@
 "use client";
 
-import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LocateIcon, PlusIcon } from "@/components/icons";
 import { favId, nearestStation, serviceById, serviceNetwork, transitToday, useCurrentTab, useNetwork, useTransitSettings, useTransitTabs, type ShownTab } from "@/lib/transit";
@@ -34,6 +34,8 @@ export function TransitWidget() {
   const network = useNetwork(today);
   const { tabs } = useTransitTabs();
   const [tab, chooseTab] = useCurrentTab();
+  // The collapsed line (phones) comes from the tab's board (its next departure); none without tabs.
+  useTileSummary(tab ? undefined : "No transit yet");
   const net = useMemo(() => (network.data && tab ? serviceNetwork(network.data, tab.service) : null), [network.data, tab]);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
   const addRef = useRef<HTMLElement | null>(null);

@@ -1,6 +1,6 @@
 "use client";
 
-import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { useTileCollapsed, useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { PlusIcon } from "@/components/icons";
 import { CityPhotoImage } from "@/components/CityPhotoImage";
@@ -86,10 +86,14 @@ export function TripWidget() {
 
   // Cycling pauses while the panel is open, a mouse is moving over the card, or keyboard focus is in it.
   const pause = useSlideshowPause();
-  const [index, go] = useSlideshow(setKey, slides.length, initial, open || pause.paused, CARD_SLIDE_MS);
+  // Collapsed on a phone: holds still, so the one-line summary does too.
+  const collapsed = useTileCollapsed();
+  const [index, go] = useSlideshow(setKey, slides.length, initial, open || pause.paused || collapsed, CARD_SLIDE_MS);
   const slide = slides[index] ?? null;
   const photo = photos[index] ?? null;
   const swipe = useSwipe(slides.length, (d) => go(wrapIndex(index, d, slides.length)));
+  const countdownNow = slide && today ? countdown(slide.trip, today) : null;
+  useTileSummary(!today ? null : slide ? [slide.trip.title, countdownNow].filter(Boolean).join(" · ") : "No trips planned");
 
   // Per photo: loaded (true) or failed (false). Text goes light only over a loaded photo.
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});

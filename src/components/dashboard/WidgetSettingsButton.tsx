@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, type SyntheticEvent } from "react";
-import { NarrowerIcon, PencilIcon, WiderIcon } from "@/components/icons";
+import { createContext, useContext, useEffect, type SyntheticEvent } from "react";
+import { ChevronDownIcon, NarrowerIcon, PencilIcon, WiderIcon } from "@/components/icons";
 import { openMenuAt } from "@/components/menu/menuNav";
 
 export interface TileResize {
@@ -13,8 +13,74 @@ export interface TileResize {
   widen: () => void;
 }
 
+/** Collapsing a widget on a phone (below 768 px; see `src/lib/collapse.ts`). */
+export interface TileCollapse {
+  /** The screen is narrow enough for collapsing (below md). */
+  narrow: boolean;
+  /** Collapsed now (only ever true while narrow). */
+  collapsed: boolean;
+  toggle: () => void;
+  /** The id of the tile's body, for aria-controls. */
+  bodyId: string;
+}
+/** What a widget tells its tile: the collapsed header's one-line summary, and its own collapse rule. */
+export interface TileReport {
+  summary: (text: string | null) => void;
+  auto: (collapsed: boolean | null) => void;
+}
+
 /** Which dashboard tile a widget is in (set by the Dashboard around each widget). */
-export const WidgetTileContext = createContext<{ id: string; title: string; editing: boolean; resize?: TileResize } | null>(null);
+export const WidgetTileContext = createContext<{
+  id: string;
+  title: string;
+  editing: boolean;
+  resize?: TileResize;
+  collapse?: TileCollapse;
+  report?: TileReport;
+} | null>(null);
+
+/**
+ * The one line a collapsed widget shows under its name on a phone ("Toronto · 3° Cloudy"). Call it with
+ * data the widget already has; null = just the name; undefined = leave it to a part that reports it
+ * (My teams: the shown team's slide). The widget stays mounted while collapsed.
+ */
+export function useTileSummary(text: string | null | undefined) {
+  const report = useContext(WidgetTileContext)?.report;
+  useEffect(() => {
+    if (text !== undefined) report?.summary(text);
+  }, [report, text]);
+}
+
+/** A widget's own collapse rule, from its data (check-in: closed out with the setting on); null = none. */
+export function useTileAutoCollapse(collapsed: boolean | null) {
+  const report = useContext(WidgetTileContext)?.report;
+  useEffect(() => report?.auto(collapsed), [report, collapsed]);
+}
+
+/** True while this widget is collapsed (e.g. a slideshow holds still so its summary does). */
+export const useTileCollapsed = () => !!useContext(WidgetTileContext)?.collapse?.collapsed;
+
+/** The chevron that collapses or expands a widget on a phone: 44px, labelled by the widget's name. */
+export function CollapseButton({ collapse, title, className = "" }: { collapse: TileCollapse; title: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      data-collapse-toggle
+      className={`${ROUND} ${className}`}
+      aria-label={title}
+      aria-expanded={!collapse.collapsed}
+      aria-controls={collapse.bodyId}
+      title={collapse.collapsed ? `Expand ${title}` : `Collapse ${title}`}
+      {...guard}
+      onClick={(e) => {
+        e.stopPropagation();
+        collapse.toggle();
+      }}
+    >
+      <ChevronDownIcon width={20} height={20} className={`motion-safe:transition-transform ${collapse.collapsed ? "" : "rotate-180"}`} />
+    </button>
+  );
+}
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 const guard = { onPointerDown: stop, onMouseDown: stop, onTouchStart: stop, onKeyDown: stop };
@@ -63,7 +129,17 @@ export function WidgetSettingsButton({ section, className = "" }: { section?: st
       <PencilIcon width={17} height={17} />
     </button>
   );
-  if (!r) return pencil;
+  // Phones (below md): the chevron to collapse the widget, right of the pencil.
+  const chevron = tile.collapse?.narrow ? <CollapseButton collapse={tile.collapse} title={tile.title} /> : null;
+  if (!r)
+    return chevron ? (
+      <div className={`flex shrink-0 items-center gap-5 ${className}`}>
+        {pencil}
+        {chevron}
+      </div>
+    ) : (
+      pencil
+    );
   // The arrows' 44px boxes overlap their neighbours' by nothing: 24px apart in layout + a 20px gap.
   const arrow =
     "disabled:cursor-default disabled:text-ink/30 disabled:hover:bg-transparent aria-disabled:cursor-default aria-disabled:text-ink/30 aria-disabled:hover:bg-transparent";
@@ -79,6 +155,7 @@ export function WidgetSettingsButton({ section, className = "" }: { section?: st
         <WiderIcon width={18} height={18} />
       </button>
       {pencil}
+      {chevron}
     </div>
   );
 }

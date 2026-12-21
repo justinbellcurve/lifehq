@@ -1,18 +1,23 @@
 "use client";
 
 import { useId, useRef, useState, type FocusEvent } from "react";
-import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { useTileAutoCollapse, useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { useStored } from "@/lib/store";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import {
   cardPhase,
   carryOver,
+  CHECKIN_SETTINGS_KEY,
+  checkinAutoCollapse,
   doneCount,
   MAX_PRIORITIES,
   needsFinish,
   progressLine,
+  readCheckinSettings,
   recap,
   streak,
   weekNumbers,
+  type CheckinSettings,
   type Day,
   type Phase,
 } from "@/lib/checkinModel";
@@ -65,6 +70,23 @@ export function CheckInWidget() {
     setShown(natural);
     if (shown && shown.date !== natural.date) setEditing(false);
   }
+
+  // Phones: the collapsed header's line, and "Collapse after I close out the day" from the data.
+  const [settingsRaw] = useStored<CheckinSettings>(CHECKIN_SETTINGS_KEY);
+  const clockDay = natural ? ci.days[natural.date] : undefined;
+  useTileAutoCollapse(natural ? checkinAutoCollapse(readCheckinSettings(settingsRaw), clockDay) : null);
+  const total = clockDay?.morning?.priorities.length ?? 0;
+  useTileSummary(
+    !natural
+      ? null
+      : clockDay?.evening
+        ? "Day closed"
+        : total
+          ? `${doneCount(clockDay)} of ${total} done`
+          : natural.evening
+            ? "Close out the day"
+            : "Set today’s priorities",
+  );
 
   if (!now || !shown) {
     return (

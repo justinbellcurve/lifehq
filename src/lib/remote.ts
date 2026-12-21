@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useContext, useEffect, useSyncExternalStore } from "react";
+import { PollPause } from "./pollPause";
 import { accessToken } from "./sync";
 
 /*
@@ -22,7 +23,11 @@ export interface Remote<T> {
   invalidate(url: string): void;
 }
 
-export function createRemote<T>({ freshMs, retryMs = 60_000 }: { freshMs: number; retryMs?: number }): Remote<T> {
+/**
+ * `fast`: polling that waits while its widget is collapsed on a phone (`PollPause`): it still loads
+ * once if nothing is cached (the collapsed header's summary), then nothing until it's shown again.
+ */
+export function createRemote<T>({ freshMs, retryMs = 60_000, fast = false }: { freshMs: number; retryMs?: number; fast?: boolean }): Remote<T> {
   const cache = new Map<string, Entry<T>>();
   const inFlight = new Set<string>();
   const listeners = new Set<() => void>();
@@ -52,6 +57,8 @@ export function createRemote<T>({ freshMs, retryMs = 60_000 }: { freshMs: number
     use(url, opts) {
       const enabled = opts?.enabled ?? true;
       const fresh = opts?.freshMs ?? freshMs;
+      const pausedHere = useContext(PollPause);
+      const paused = fast && pausedHere;
       const entry = useSyncExternalStore(
         subscribe,
         () => (url ? cache.get(url) : undefined),
@@ -59,6 +66,10 @@ export function createRemote<T>({ freshMs, retryMs = 60_000 }: { freshMs: number
       );
       useEffect(() => {
         if (!url || !enabled) return;
+        if (paused) {
+          if (!cache.has(url)) load(url);
+          return;
+        }
         const check = () => {
           if (document.visibilityState !== "visible") return;
           const e = cache.get(url);
@@ -71,7 +82,7 @@ export function createRemote<T>({ freshMs, retryMs = 60_000 }: { freshMs: number
           clearInterval(id);
           document.removeEventListener("visibilitychange", check);
         };
-      }, [url, enabled, fresh]);
+      }, [url, enabled, fresh, paused]);
       return { data: entry?.data ?? null, error: !!entry?.error && !entry.data, loading: !!url && !entry };
     },
     invalidate(url) {

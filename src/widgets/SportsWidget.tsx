@@ -1,6 +1,6 @@
 "use client";
 
-import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
+import { useTileCollapsed, useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { PlusIcon } from "@/components/icons";
 import { SlideDots } from "@/components/SlideDots";
@@ -8,14 +8,14 @@ import { SlidePanel } from "@/components/SlidePanel";
 import { TeamLogo } from "@/components/sports/TeamLogo";
 import { Toast } from "@/components/Toast";
 import { useFollowedTeams, useTeamGames } from "@/lib/sports";
-import { gameDate, gameWhen, leagueOf, liveStatus, outcome, scoreLine, teamKey, type FollowedTeam, type LeagueId } from "@/lib/sportsModel";
+import { gameDate, gameWhen, leagueOf, liveStatus, outcome, scoreLine, sides, teamKey, type FollowedTeam, type Game, type LeagueId } from "@/lib/sportsModel";
 import { useNow } from "@/lib/useNow";
 import { wrapIndex } from "@/lib/swipe";
 import { CARD_FADE, CARD_SLIDE_MS, useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
 import { useSwipe } from "@/lib/useSwipe";
 import { AddTeam } from "./sports/AddTeam";
 import { AddToCalendar } from "./sports/AddToCalendar";
-import { LiveBadge, LiveScore, Opponent, OutcomeBadge, TeamBackdrop, venueAndTv } from "./sports/parts";
+import { LiveBadge, LiveScore, Opponent, OutcomeBadge, sideName, TeamBackdrop, venueAndTv } from "./sports/parts";
 import { TeamList } from "./sports/TeamList";
 import { TeamOverview } from "./sports/TeamOverview";
 
@@ -43,8 +43,11 @@ export function SportsWidget() {
 
   const pause = useSlideshowPause();
   const setKey = favorites.map(teamKey).join("|");
-  const [index, go] = useSlideshow(setKey, favorites.length, 0, open || pause.paused, CARD_SLIDE_MS);
+  // Collapsed on a phone: holds still, so the one-line summary (the shown team's) does too.
+  const collapsed = useTileCollapsed();
+  const [index, go] = useSlideshow(setKey, favorites.length, 0, open || pause.paused || collapsed, CARD_SLIDE_MS);
   const team = favorites[index] ?? null;
+  useTileSummary(team ? undefined : teams.length ? "Star a team to see it here" : "Follow your teams");
   const swipe = useSwipe(favorites.length, (d) => go(wrapIndex(index, d, favorites.length)));
 
   function openPanel(opener: HTMLElement, view: { team?: string | null; add?: boolean }) {
@@ -239,12 +242,27 @@ function Prefetch({ team, now }: { team: FollowedTeam; now: Date }) {
 
 const FADE = "motion-safe:animate-[slide-in_400ms_ease-out]";
 
+/** "vs Canadiens" / "@ Canadiens" (the collapsed summary). */
+function versus(game: Game, teamId: string) {
+  const { home, them } = sides(game, teamId);
+  return `${home ? "vs" : "@"} ${sideName(them)}`;
+}
+
 /** One favourite team: its name and logo, then the live score, the next game, or the last result. */
 function TeamSlide({ team, now }: { team: FollowedTeam; now: Date }) {
   const { view, error, loading } = useTeamGames(team, now);
   const sport = leagueOf(team.league).sport;
   const { live, next, last } = view;
   const result = last && outcome(last, team.id, sport);
+  useTileSummary(
+    live
+      ? `${team.short} ${scoreLine(live, team.id)} ${versus(live, team.id)} · ${liveStatus(live)}`
+      : next
+        ? `${team.short} ${versus(next, team.id)} · ${gameWhen(next, now)}`
+        : last
+          ? `${team.short}: no upcoming games`
+          : team.name,
+  );
 
   return (
     <div className={`flex h-full flex-col gap-3 ${FADE}`}>

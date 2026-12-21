@@ -21,13 +21,18 @@ import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AddWidgetList } from "@/components/dashboard/WidgetList";
 import { useHold } from "@/components/dashboard/useHold";
-import { WidgetSettingsButton, WidgetTileContext } from "@/components/dashboard/WidgetSettingsButton";
+import { CollapseButton, WidgetSettingsButton, WidgetTileContext } from "@/components/dashboard/WidgetSettingsButton";
+import { useCollapseChoices, useIsNarrow } from "@/components/dashboard/useCollapse";
 import { useDashboardLayout, useIsDesktop, useReducedMotion } from "@/components/dashboard/useDashboardLayout";
 import { GridIcon, MinusIcon, PlusIcon } from "@/components/icons";
 import { openMenuAt } from "@/components/menu/menuNav";
 import { SlidePanel } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
+import { isCollapsed, type CollapseChoice } from "@/lib/collapse";
 import { moveAmong, type SavedLayout } from "@/lib/dashboard";
+import { PollPause } from "@/lib/pollPause";
+import { useNow } from "@/lib/useNow";
+import { deviceDay } from "@/widgets/checkin/useCheckins";
 import { chosenWidths, narrower, pack, wider } from "@/lib/widths";
 import { useCardFlip } from "./dashboard/useCardFlip";
 import { widgetById, widgets, widthSpec } from "@/widgets/registry";
@@ -57,6 +62,11 @@ export function Dashboard() {
   const layout = useDashboardLayout();
   const desktop = useIsDesktop();
   const reduced = useReducedMotion();
+  // Phones (below md): widgets collapse to a slim header; the choices are per device.
+  const phone = useIsNarrow();
+  const [collapseChoices, choose] = useCollapseChoices();
+  const now = useNow();
+  const today = now ? deviceDay(now) : null;
   const [editing, setEditing] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [removed, setRemoved] = useState<{ widget: WidgetDefinition; before: SavedLayout } | null>(null);
@@ -261,6 +271,10 @@ export function Dashboard() {
                 narrow={desktop && !editing ? resizer(w, "narrower") : null}
                 widen={desktop && !editing ? resizer(w, "wider") : null}
                 busy={flip.animating}
+                phone={phone}
+                today={today}
+                choice={collapseChoices[w.id]}
+                onChoose={(collapsed) => today && choose(w.id, collapsed, today)}
                 editing={editing}
                 dragging={w.id === activeId}
                 helpId={helpId}
@@ -364,6 +378,11 @@ interface TileProps {
   widen: (() => void) | null;
   /** Cards are animating to a new layout: the arrows wait. */
   busy: boolean;
+  /** Below md: the widget can collapse (`choice`, made on `today`'s LifeHQ day; `onChoose` records one). */
+  phone: boolean;
+  today: string | null;
+  choice: CollapseChoice | undefined;
+  onChoose: (collapsed: boolean) => void;
   editing: boolean;
   dragging: boolean;
   helpId: string;
@@ -373,23 +392,66 @@ interface TileProps {
 }
 
 /** One widget's card. In edit mode its content is inert; the card is the drag handle. */
-function Tile({ widget, phoneHidden, span, narrow, widen, busy, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
+function Tile({ widget, phoneHidden, span, narrow, widen, busy, phone, today, choice, onChoose, editing, dragging, helpId, onHold, onRemove, onKeyDown }: TileProps) {
   const { id, title, bleed, Component } = widget;
   const { setNodeRef, listeners } = useSortable({ id, disabled: !editing });
   const hold = useHold(onHold, !editing);
   const resize = useLatest({ narrow, widen });
   const canNarrow = !!narrow, canWiden = !!widen;
+
+  // Collapsing (phones): the widget reports its summary line and its own rule (check-in), and stays
+  // mounted while collapsed (its panels and state survive; its fast polling waits, `PollPause`).
+  const [summary, setSummary] = useState<string | null>(null);
+  const [auto, setAuto] = useState<boolean | null>(null);
+  const report = useMemo(() => ({ summary: setSummary, auto: setAuto }), []);
+  const collapsed = phone && !!today && isCollapsed(choice, today, auto);
+  const bodyId = useId();
+  const choose = useLatest(onChoose);
+  const refocus = useRef(false);
+  const toggle = useLatest(() => {
+    refocus.current = true;
+    choose.current(!collapsed);
+  });
+  const sectionRef = useRef<HTMLElement | null>(null);
+  // Heights animate only once the page has settled (never the first layout on load).
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), 1200);
+    return () => clearTimeout(t);
+  }, []);
+  // After a chevron press, focus the other chevron (the one now shown).
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    const sel = collapsed ? "[data-slim] [data-collapse-toggle]" : ".tile-body [data-collapse-toggle]";
+    sectionRef.current?.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
+  }, [collapsed]);
+
   const tileContext = useMemo(
-    () => ({ id, title, editing, resize: { canNarrow, canWiden, busy, narrow: () => resize.current.narrow?.(), widen: () => resize.current.widen?.() } }),
-    [id, title, editing, canNarrow, canWiden, busy, resize],
+    () => ({
+      id,
+      title,
+      editing,
+      resize: { canNarrow, canWiden, busy, narrow: () => resize.current.narrow?.(), widen: () => resize.current.widen?.() },
+      collapse: { narrow: phone, collapsed, toggle: () => toggle.current(), bodyId },
+      report,
+    }),
+    [id, title, editing, canNarrow, canWiden, busy, resize, phone, collapsed, toggle, bodyId, report],
   );
 
   // Bleed cards clip their content on the inner box, so the remove button can sit over the corner.
-  const card = bleed ? "card p-0" : "card";
+  const card = bleed || collapsed ? "card p-0" : "card";
+  // Collapse and expand: the body and the slim header swap heights (grid rows 1fr ↔ 0fr).
+  const rows = (open: boolean) =>
+    `grid grid-cols-[minmax(0,1fr)] ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"} ${settled ? "motion-safe:transition-[grid-template-rows] motion-safe:duration-200 motion-safe:ease-out" : ""}`;
   return (
     <section
-      ref={setNodeRef}
+      ref={(el) => {
+        setNodeRef(el);
+        sectionRef.current = el;
+      }}
       data-widget={id}
+      data-collapsed={collapsed || undefined}
       aria-label={title}
       style={{ "--span": span } as CSSProperties}
       data-cols={span}
@@ -400,19 +462,38 @@ function Tile({ widget, phoneHidden, span, narrow, widen, busy, editing, draggin
         ? { ...listeners, tabIndex: 0, "aria-roledescription": "movable widget", "aria-describedby": helpId, onKeyDown }
         : hold)}
     >
-      {/* Inert while editing, and not hit-tested: presses go to the card (the drag handle), since an
-          inert element gets no mouse events at all. */}
-      <div className={`tile-body flex min-w-0 flex-1 flex-col ${bleed ? "overflow-hidden rounded-[inherit]" : ""} ${editing ? "pointer-events-none" : ""}`} inert={editing}>
-        {/* The widget's header holds its settings pencil (WidgetSettingsButton reads this). */}
-        <WidgetTileContext.Provider value={tileContext}>
-          {title && !bleed && (
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold">{title}</h2>
-              <WidgetSettingsButton />
+      {/* Phones: the slim header a collapsed widget shows (name, one-line summary, chevron). Edit mode
+          keeps it slim (easier to reorder), without the chevron. */}
+      {phone && (
+        <div className={rows(collapsed)} data-slim inert={!collapsed}>
+          <div className="min-h-0 overflow-hidden">
+            <div className="flex items-center gap-3 py-2 pr-5 pl-5">
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-lg leading-tight font-bold">{title}</p>
+                {summary && <p className="truncate text-sm text-muted">{summary}</p>}
+              </div>
+              {!editing && <CollapseButton collapse={tileContext.collapse} title={title} className="m-0 -mr-2.5" />}
             </div>
-          )}
-          <Component />
-        </WidgetTileContext.Provider>
+          </div>
+        </div>
+      )}
+      {/* Inert while editing (or collapsed), and not hit-tested while editing: presses go to the card
+          (the drag handle), since an inert element gets no mouse events at all. */}
+      <div id={bodyId} className={`tile-body min-w-0 flex-1 ${rows(!collapsed)} ${editing ? "pointer-events-none" : ""}`} inert={editing || collapsed}>
+        <div className={`flex min-h-0 min-w-0 flex-col ${bleed || collapsed ? "overflow-hidden rounded-[inherit]" : ""}`}>
+          {/* The widget's header holds its settings pencil (WidgetSettingsButton reads this). */}
+          <WidgetTileContext.Provider value={tileContext}>
+            <PollPause.Provider value={collapsed}>
+              {title && !bleed && (
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <h2 className="font-display text-lg font-bold">{title}</h2>
+                  <WidgetSettingsButton />
+                </div>
+              )}
+              <Component />
+            </PollPause.Provider>
+          </WidgetTileContext.Provider>
+        </div>
       </div>
       {editing && (
         <button

@@ -26,7 +26,7 @@ export function newsUrl(s: NewsSettings): string | null {
   return `/api/news?${p}`;
 }
 
-const remote = createRemote<NewsResponse>({ freshMs: 10 * 60_000, retryMs: 2 * 60_000 });
+const remote = createRemote<NewsResponse>({ freshMs: 10 * 60_000, retryMs: 2 * 60_000, fast: true });
 /** Headlines for the chosen sources (shared by the card and the panel). */
 export const useNews = (s: NewsSettings) => remote.use(newsUrl(s));
 

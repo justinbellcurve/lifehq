@@ -62,6 +62,25 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   them, widths too). It waits for the first pull instead of flashing the
   default. Below lg the Dashboard leaves out `phoneHidden` widgets; if that's all of them it says so and links to
   Widget settings (`openMenuAt("widgets")`).
+- Collapse (phones, below md = 768 px; pure rules in `src/lib/collapse.ts`, tested): every widget but the greeting has
+  a chevron right of its pencil (`CollapseButton` in `WidgetSettingsButton`, 44px, labelled by the widget's name,
+  `aria-expanded`/`aria-controls`). Collapsed, the Tile shows a slim header (name, a one-line summary, the chevron);
+  the body is `inert` and its height animates (grid rows 1fr ↔ 0fr, 200 ms, not on load, none with Reduce Motion);
+  focus moves to the chevron now shown. The widget stays mounted (panels and state survive) and reports its line with
+  `useTileSummary(text)` from data it already has (Weather "Toronto · 3° Cloudy", Check-in "Day closed" / "2 of 3
+  done", Transit the tab's next departure as a clock time, My teams the shown team's next game or live score, News
+  the newest headline, Fitness "2 of 3 visits this week", Trip the countdown; undefined = a part reports it); trip and
+  My teams hold their slideshow still while collapsed (`useTileCollapsed`). Choices are per device
+  (`lifehq-collapsed`, `useCollapseChoices`, never synced): `{ [id]: { collapsed, day } }`; at 768 px and up everything
+  is expanded with no chevron, and the choices are kept. Edit mode keeps collapsed widgets slim, without the chevron.
+  A widget's own rule (`useTileAutoCollapse`, `isCollapsed`'s `auto`): check-in's synced setting "Collapse after I
+  close out the day" (`checkinSettings` `{ v: 1, collapseAfterClose }`, on by default, `CheckInSettings` above
+  Reminders) collapses it while today's evening part is done (`checkinAutoCollapse`, from the data, so closing out on
+  the Mac collapses it on the phone), unless the chevron was used today; at 3 a.m. it's a new day and it opens
+  again, with nothing stored to clear. Collapsed widgets pause fast polling: `PollPause` (`src/lib/pollPause.ts`)
+  around each tile's widget, read by remotes made with `fast` (live scores, TTC live, MiWay stop and route times,
+  News): they load once if nothing is cached, then wait until expanded or the screen is wide again; slower ones
+  (schedules, weather, alerts) carry on.
 - Menu > Widget settings (`src/components/dashboard/WidgetList.tsx`): the dashboard's widgets in order (a "Hidden
   on mobile" pill), each opening its settings (`widgetSettingsView`: registry `Settings`, Hide on mobile, Remove
   widget with Undo), then Add widget (`AddWidgetList`) and Reset to default (Undo).
