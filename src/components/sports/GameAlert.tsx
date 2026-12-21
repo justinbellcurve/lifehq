@@ -13,10 +13,12 @@ import {
   readSportsNotify,
   SPORTS_DISMISS_KEY,
   SPORTS_NOTIFY_KEY,
+  startOf,
   startsIn,
   type DismissedAlerts,
   type SportsNotify,
 } from "@/lib/sportsAlerts";
+import { notify, registerNoticeOpener } from "@/lib/notify";
 import { gameTime, teamKey, type FollowedTeam, type Game } from "@/lib/sportsModel";
 import { updateStored, useStored } from "@/lib/store";
 import { useNow } from "@/lib/useNow";
@@ -66,6 +68,34 @@ export function GameAlert() {
   const [calendar, setCalendar] = useState(false);
   const openerRef = useRef<HTMLElement | null>(null);
   const panelTeam = teams.find((t) => teamKey(t) === open) ?? null;
+
+  // The notification centre opens a game's team overview here (works with My teams hidden).
+  useEffect(
+    () =>
+      registerNoticeOpener("sports", (target, from) => {
+        openerRef.current = from;
+        setCalendar(false);
+        setOpen(target ?? null);
+      }),
+    [],
+  );
+
+  // Each due alert is also a notification, once per game (its id) on every device. Stable text only:
+  // the start's clock time, never "in 9 min".
+  const dueIds = alerts.map((a) => a.game.id).join();
+  useEffect(() => {
+    for (const { game, teams: mine } of alerts)
+      notify({
+        id: `sports:${game.id}`,
+        widget: "sports",
+        title: matchup(game),
+        text: `Starts at ${gameTime(game)}${game.tv.length ? ` · ${game.tv.join(", ")}` : ""}`,
+        time: startOf(game),
+        link: { widget: "sports", target: teamKey(mine[0]) },
+      });
+    // Only when the set of due games changes, not every tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dueIds]);
 
   const close = () =>
     updateStored<DismissedAlerts>(SPORTS_DISMISS_KEY, (d) =>

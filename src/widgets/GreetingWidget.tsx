@@ -2,6 +2,7 @@
 
 import { SyncStatus } from "@/components/auth/SyncStatus";
 import { AppMenu } from "@/components/menu/AppMenu";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useGreetingName } from "@/lib/profile";
 import { useNow } from "@/lib/useNow";
@@ -30,6 +31,7 @@ export function GreetingWidget() {
           {now?.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) ?? ""}
         </p>
         <SyncStatus />
+        <NotificationBell />
         <ThemeToggle />
         <AppMenu />
       </div>

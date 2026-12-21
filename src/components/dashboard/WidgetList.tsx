@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { ChevronRightIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { BellIcon, ChevronRightIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { useMenuNav } from "@/components/menu/menuNav";
-import type { SubView } from "@/components/SlidePanel";
+import { scrollIntoPanel, type SubView } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
 import type { SavedLayout } from "@/lib/dashboard";
 import { movableWidgets, widgetById } from "@/widgets/registry";
@@ -184,14 +184,27 @@ function WidgetDetail({ id, section }: { id: string; section?: string }) {
   const layout = useDashboardLayout();
   const nav = useMenuNav();
   const helpId = useId();
+  const notifyId = useId();
   const w = widgetById.get(id);
+  // From the notification centre: straight to this widget's Notifications section.
+  useEffect(() => {
+    if (section === "notifications") requestAnimationFrame(() => scrollIntoPanel(document.getElementById(notifyId)));
+  }, [section, notifyId]);
   if (!w) return null;
-  const { Settings, title } = w;
+  const { Settings, Notifications, title } = w;
 
   return (
     <div className="grid gap-6 px-2 pb-4">
       {Settings && <Settings section={section} />}
-      <div className={`grid gap-6 ${Settings ? "border-t border-line pt-6" : ""}`}>
+      {Notifications && (
+        <section className={`grid scroll-mt-2 gap-3 ${Settings ? "border-t border-line pt-6" : ""}`} aria-labelledby={notifyId} data-notifications-section>
+          <h3 id={notifyId} className="flex items-center gap-2 font-display text-xl font-bold">
+            <BellIcon width={20} height={20} className="text-muted" aria-hidden="true" /> Notifications
+          </h3>
+          <Notifications />
+        </section>
+      )}
+      <div className={`grid gap-6 ${Settings || Notifications ? "border-t border-line pt-6" : ""}`}>
         <label className="flex cursor-pointer items-start gap-3">
           <input
             type="checkbox"

@@ -3,16 +3,10 @@
 import { useId } from "react";
 import { CHECKIN_SETTINGS_KEY, readCheckinSettings, type CheckinSettings } from "@/lib/checkinModel";
 import { updateStored, useStored } from "@/lib/store";
-import { ReminderSettings } from "./ReminderSettings";
 
-/** Check-in's settings (the pencil): collapse after closing out (phones), then reminders. */
+/** Check-in's settings (the pencil): collapse after closing out (phones). Reminders are its Notifications section. */
 export function CheckInSettings() {
-  return (
-    <div className="grid gap-6">
-      <CollapseSetting />
-      <ReminderSettings />
-    </div>
-  );
+  return <CollapseSetting />;
 }
 
 /** "Collapse after I close out the day": synced, on by default; worked out from the data (`checkinAutoCollapse`). */

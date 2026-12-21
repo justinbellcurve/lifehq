@@ -25,4 +25,10 @@ export interface WidgetDefinition {
    * widget's pencil (e.g. Transit: the current tab's ID, or "add").
    */
   Settings?: ComponentType<{ section?: string }>;
+  /**
+   * Its notification options, shown in one "Notifications" section of its settings (after
+   * `Settings`); the notification centre links straight to it (section "notifications"). Each option
+   * stores a push choice for the future push job.
+   */
+  Notifications?: ComponentType;
 }

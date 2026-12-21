@@ -3,6 +3,7 @@ import type { WidgetDefinition } from "./types";
 import { GreetingWidget } from "./GreetingWidget";
 import { CheckInWidget } from "./CheckInWidget";
 import { CheckInSettings } from "./checkin/CheckInSettings";
+import { ReminderSettings } from "./checkin/ReminderSettings";
 import { WeatherWidget } from "./WeatherWidget";
 import { TripWidget } from "./TripWidget";
 import { SportsWidget } from "./SportsWidget";
@@ -10,7 +11,7 @@ import { HomeAirportSettings } from "./trip/HomeAirportSettings";
 import { TransitWidget } from "./TransitWidget";
 import { TransitSettings } from "./transit/TransitSettings";
 import { NewsWidget } from "./NewsWidget";
-import { SportsSettings } from "./sports/SportsSettings";
+import { SportsNotifications } from "./sports/SportsSettings";
 import { NewsSettings } from "./news/SourcePicker";
 import { FitnessWidget } from "./FitnessWidget";
 import { FitnessSettings } from "./fitness/FitnessSettings";
@@ -32,6 +33,7 @@ export const widgets: WidgetDefinition[] = [
     bleed: true,
     Component: CheckInWidget,
     Settings: CheckInSettings,
+    Notifications: ReminderSettings,
   },
   {
     id: "weather",
@@ -51,7 +53,7 @@ export const widgets: WidgetDefinition[] = [
     width: { min: 3, def: 6 },
     bleed: true,
     Component: SportsWidget,
-    Settings: SportsSettings,
+    Notifications: SportsNotifications,
   },
   {
     id: "transit",

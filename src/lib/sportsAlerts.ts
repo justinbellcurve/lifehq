@@ -12,11 +12,14 @@ export const SPORTS_NOTIFY_KEY = "notifications.sports";
 
 export interface SportsNotify {
   v: 1;
-  /** On by default. `minutes`: how long before the start (10). */
-  gameStart: { on: boolean; minutes: number };
+  /**
+   * On by default. `minutes`: how long before the start (10). `push`: whether the future push job
+   * may send it too (on by default; nothing is sent yet).
+   */
+  gameStart: { on: boolean; minutes: number; push: boolean };
 }
 
-export const DEFAULT_SPORTS_NOTIFY: SportsNotify = { v: 1, gameStart: { on: true, minutes: 10 } };
+export const DEFAULT_SPORTS_NOTIFY: SportsNotify = { v: 1, gameStart: { on: true, minutes: 10, push: true } };
 
 export function readSportsNotify(raw: unknown): SportsNotify {
   const g = (raw as Partial<SportsNotify> | null)?.gameStart;
@@ -25,6 +28,7 @@ export function readSportsNotify(raw: unknown): SportsNotify {
     gameStart: {
       on: typeof g?.on === "boolean" ? g.on : true,
       minutes: typeof g?.minutes === "number" && g.minutes > 0 && g.minutes <= 120 ? g.minutes : 10,
+      push: typeof g?.push === "boolean" ? g.push : true,
     },
   };
 }
@@ -69,7 +73,7 @@ export interface GameAlert {
   teams: FollowedTeam[];
 }
 
-const startOf = (g: Game) => Date.parse(g.start);
+export const startOf = (g: Game) => Date.parse(g.start);
 
 /** Whether one game's alert shows now: a set time, not postponed, canceled or over, inside its window. */
 export function isDue(g: Game, now: number, minutesBefore: number): boolean {

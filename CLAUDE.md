@@ -18,7 +18,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 ## How the code is organized
 - `src/widgets/` holds one client component per module. `registry.ts` is the home screen's default: order, title,
   one-line `description` and `Icon` (the widget lists), `width: { min, def }` (desktop columns of 12: 3, 6, 9 or 12 = 25–100%),
-  optional `Settings` (the widget's own settings, e.g. Trip's home airports) and `fixed` (the greeting: always
+  optional `Settings` (the widget's own settings, e.g. Trip's home airports), optional `Notifications` (its
+  notification options, shown as one "Notifications" section of its settings) and `fixed` (the greeting: always
   first, never moved or removed, as it holds the menu).
 - Every widget has its own original illustrated scene, drawn in code in the LifeHQ colours (forest, teal, sun),
   with light and dark versions (like `WeatherScene`, `CheckInScene`, the transit scenes, `NewsScene`, `FitnessScene`): it fills the
@@ -95,6 +96,22 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   settings (a menu item's `deeper(target)` gives the levels), Back is the Widget settings list, X closes it all and
   focus returns to the pencil. `section` reaches the registry `Settings` as a prop (Transit: the current tab's ID,
   scrolled to; "add" with no tabs opens Add transit).
+- Notification centre (`src/components/notifications/`, model `src/lib/notifyModel.ts`, tested in `notify.test.ts`):
+  a bell in the greeting's header beside the theme toggle (44px; badge = unread, 99+, decorative: the count is in its
+  label) opens a SlidePanel: the last 30 days newest first, Today / Earlier, each row the widget's icon, title, one
+  line, time ("in 5 min" for one ahead), Open (marks read, opens the item) and Mark as read/unread; Mark all as read,
+  Clear read (Undo); then "Notification settings", one row per widget with `Notifications`, opening its section
+  (`openMenuAt("widgets", bell, { id, section: "notifications" })`). Widgets add with `notify({ id, widget, title,
+  text, time, link? })` (`src/lib/notify.ts`; from an effect, never render): the id is stable for the event
+  (`sports:<gameId>`, `birthday:<person>:<year>`), so adding it again anywhere changes nothing, and a read or cleared
+  one stays so. Synced `notifications:inbox` `{ v: 1, items: { [id]: { widget, title, text, time, link?, read?,
+  deleted?, at } } }`, merged per item (`src/lib/itemMap.ts`, shared with Fitness; sync.ts MERGES), so read state
+  matches across devices; a new item's `at` is its event `time` (two devices write the same item; a later read or
+  clear always wins), so its text must not depend on the moment. Clearing leaves a marker; everything is dropped 30
+  days after its `time`. `link: { widget, target }` is opened by whoever registered `registerNoticeOpener(widget,
+  fn)` last (My teams: `GameAlert`, so it works with the widget hidden); no opener, no Open button. Each option in a
+  Notifications section is a `NotifyOption` (the switch, then "Also as a push notification", on by default, stored
+  for the future push job, disabled while the option is off). Nothing is pushed yet.
 - `src/lib/store.ts`: `useStored(key)` is the only way widgets persist data. Each key is one row in Supabase
   `user_data` (migration in `supabase/migrations/`), synced by `src/lib/sync.ts`: localStorage is the offline
   cache, Realtime + refetch on focus keep devices in step, last write wins on `updated_at`, and first sign-in
@@ -182,9 +199,10 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   footer and its tappable dots fit on one line. The overview banner is the venue's Unsplash photo (`useVenuePhoto`, "<venue> <city>" → city skyline).
   The card layers every favourite's `TeamBackdrop` and crossfades them; the overview's game snippet uses the
   opponent's logo (`logo` prop, `placement="center"`; `TeamLogo fill` sizes a logo by its box).
-  Game start alerts: My teams' `Settings` (`SportsSettings`) has "Alert me 10 minutes before my favourite teams'
-  games", on by default, in the synced `notifications.sports` key `{ v: 1, gameStart: { on, minutes: 10 } }` (the future
-  push job reads the same; nothing is sent yet). `GameAlert` (`src/components/sports/`, top of the dashboard, not in edit
+  Game start alerts: My teams' `Notifications` (`SportsNotifications`) has "Alert me 10 minutes before my favourite teams'
+  games", on by default, in the synced `notifications.sports` key `{ v: 1, gameStart: { on, minutes: 10, push } }` (the future
+  push job reads the same; nothing is sent yet). Each due alert is also a notification (`sports:<gameId>`; opens the
+  team's overview through the banner's own panel). `GameAlert` (`src/components/sports/`, top of the dashboard, not in edit
   mode) shows from 10 min before until 5 min after the start (`dueGameAlerts` in `src/lib/sportsAlerts.ts`, pure, tested:
   favourites only, never postponed/canceled/over/time TBD, two at once in one banner, one game of two favourites once).
   Each favourite's games come from `useTeamGames` (the widget's cache, works with My teams hidden); from 20 min before
@@ -355,7 +373,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   another (`deviceMoved`); X is per device (`lifehq-tz-dismissed`). Profile shows the same as a bubble with Update for
   as long as the zones differ. `TimeZoneField`: searchable `Intl.supportedValuesOf("timeZone")` (city, zone, time
   there) + a button for this device's zone.
-- Reminders (check-in widget's registry `Settings`, `src/widgets/checkin/ReminderSettings.tsx`; nothing is sent yet,
+- Reminders (check-in widget's registry `Notifications`, `src/widgets/checkin/ReminderSettings.tsx`; nothing is sent yet,
   and the panel says so): synced per topic, `notifications.checkin` (`src/lib/remindersModel.ts`, pure, for the
   future server job): `{ v: 1, time: "08:00", timeAt?, evening: { on: false, time: "19:00", at? }, pauseUntil?,
   channels: { push|text|email: { level, days, at? } } }`, all Off by default. Levels: Off, Light (Sun), Average
@@ -438,7 +456,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   `src/lib/fitnessModel.ts` (tested in `fitness.test.ts`): synced `fitness` `{ v: 1, goal: 3, unit: "lb" }` (last
   write wins) and three item maps `{ v: 1, items: { [id]: { ..., at } } }`: `fitness:saved` (`{ on, at }`),
   `fitness:types`, `fitness:prs` (`{ ex, kind, kg?, reps?, sec?, date, note?, at, created }`). Every `fitness:` key is
-  in `sync.ts` MERGES (`mergeItems`: per item, newer `at` wins, ties broken the same on every device), so PRs logged on
+  in `sync.ts` MERGES (`mergeItems`, `src/lib/itemMap.ts`: per item, newer `at` wins, ties broken the same on every device), so PRs logged on
   two devices both stay. A delete keeps a marker `{ deleted, ex, at }` for a year (`TOMBSTONE_MS`; pruned only on a
   local write, never in a merge) so a device offline for months can't bring it back; Undo writes the old copy with a
   newer `at`. Weights are kg, exact (`KG_PER_LB` = 0.45359237, never rounded when stored); the display rounds to one

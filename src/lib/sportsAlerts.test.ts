@@ -31,8 +31,9 @@ const due = (entries: { team: FollowedTeam; games: Game[] }[], now: number, d = 
 
 describe("game start alerts", () => {
   it("defaults: on, 10 minutes; bad values fall back", () => {
-    assert.deepEqual(readSportsNotify(undefined), { v: 1, gameStart: { on: true, minutes: 10 } });
-    assert.deepEqual(readSportsNotify({ gameStart: { on: false, minutes: -3 } }), { v: 1, gameStart: { on: false, minutes: 10 } });
+    assert.deepEqual(readSportsNotify(undefined), { v: 1, gameStart: { on: true, minutes: 10, push: true } });
+    assert.deepEqual(readSportsNotify({ gameStart: { on: false, minutes: -3 } }), { v: 1, gameStart: { on: false, minutes: 10, push: true } });
+    assert.equal(readSportsNotify({ gameStart: { on: true, push: false } }).gameStart.push, false);
   });
 
   it("timing: from 10 min before until 5 min after the start", () => {
@@ -59,7 +60,7 @@ describe("game start alerts", () => {
   it("favourites only, and only with the setting on", () => {
     const g = game("g1", NORTH, RIVER);
     assert.deepEqual(due([{ team: { ...NORTH, favorite: false }, games: [g] }], START - 5 * MIN), []);
-    assert.deepEqual(due([{ team: NORTH, games: [g] }], START - 5 * MIN, NONE, { v: 1, gameStart: { on: false, minutes: 10 } }), []);
+    assert.deepEqual(due([{ team: NORTH, games: [g] }], START - 5 * MIN, NONE, { v: 1, gameStart: { on: false, minutes: 10, push: true } }), []);
   });
 
   it("two games at once share one alert, soonest first; one game of two favourites shows once", () => {
