@@ -462,37 +462,42 @@ function Tile({ widget, phoneHidden, span, narrow, widen, busy, phone, today, ch
         ? { ...listeners, tabIndex: 0, "aria-roledescription": "movable widget", "aria-describedby": helpId, onKeyDown }
         : hold)}
     >
-      {/* Phones: the slim header a collapsed widget shows (name, one-line summary, chevron). Edit mode
-          keeps it slim (easier to reorder), without the chevron. */}
-      {phone && (
-        <div className={rows(collapsed)} data-slim inert={!collapsed}>
-          <div className="min-h-0 overflow-hidden">
-            <div className="flex items-center gap-3 py-2 pr-5 pl-5">
-              <div className="min-w-0 flex-1">
-                <p className="font-display text-lg leading-tight font-bold">{title}</p>
-                {summary && <p className="truncate text-sm text-muted">{summary}</p>}
+      {/* One clip for everything inside the card (scene bands, the slim header, the body), at the card's
+          own radius (`.tile-clip`), in both states and while the height animates; the remove button in
+          edit mode sits outside it, over the corner. */}
+      <div className={`tile-clip flex min-w-0 flex-1 flex-col ${bleed || phone ? "overflow-hidden" : ""}`}>
+        {/* Phones: the slim header a collapsed widget shows (name, one-line summary, chevron). Edit mode
+            keeps it slim (easier to reorder), without the chevron. */}
+        {phone && (
+          <div className={rows(collapsed)} data-slim inert={!collapsed}>
+            <div className="min-h-0 overflow-hidden">
+              <div className="flex items-center gap-3 py-2 pr-5 pl-5">
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-lg leading-tight font-bold">{title}</p>
+                  {summary && <p className="truncate text-sm text-muted">{summary}</p>}
+                </div>
+                {!editing && <CollapseButton collapse={tileContext.collapse} title={title} className="m-0 -mr-2.5" />}
               </div>
-              {!editing && <CollapseButton collapse={tileContext.collapse} title={title} className="m-0 -mr-2.5" />}
             </div>
           </div>
-        </div>
-      )}
-      {/* Inert while editing (or collapsed), and not hit-tested while editing: presses go to the card
-          (the drag handle), since an inert element gets no mouse events at all. */}
-      <div id={bodyId} className={`tile-body min-w-0 flex-1 ${rows(!collapsed)} ${editing ? "pointer-events-none" : ""}`} inert={editing || collapsed}>
-        <div className={`flex min-h-0 min-w-0 flex-col ${bleed || collapsed ? "overflow-hidden rounded-[inherit]" : ""}`}>
-          {/* The widget's header holds its settings pencil (WidgetSettingsButton reads this). */}
-          <WidgetTileContext.Provider value={tileContext}>
-            <PollPause.Provider value={collapsed}>
-              {title && !bleed && (
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <h2 className="font-display text-lg font-bold">{title}</h2>
-                  <WidgetSettingsButton />
-                </div>
-              )}
-              <Component />
-            </PollPause.Provider>
-          </WidgetTileContext.Provider>
+        )}
+        {/* Inert while editing (or collapsed), and not hit-tested while editing: presses go to the card
+            (the drag handle), since an inert element gets no mouse events at all. */}
+        <div id={bodyId} className={`tile-body min-w-0 flex-1 ${rows(!collapsed)} ${editing ? "pointer-events-none" : ""}`} inert={editing || collapsed}>
+          <div className={`flex min-h-0 min-w-0 flex-col ${bleed || collapsed ? "overflow-hidden" : ""}`}>
+            {/* The widget's header holds its settings pencil (WidgetSettingsButton reads this). */}
+            <WidgetTileContext.Provider value={tileContext}>
+              <PollPause.Provider value={collapsed}>
+                {title && !bleed && (
+                  <div className="mb-4 flex items-center justify-between gap-2">
+                    <h2 className="font-display text-lg font-bold">{title}</h2>
+                    <WidgetSettingsButton />
+                  </div>
+                )}
+                <Component />
+              </PollPause.Provider>
+            </WidgetTileContext.Provider>
+          </div>
         </div>
       </div>
       {editing && (

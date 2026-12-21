@@ -55,7 +55,7 @@ export function useCardFlip(layout: string, enabled: boolean) {
       // The frame scales from its top left; the content's inverse scale keeps it at its final size.
       el.style.transformOrigin = "0 0";
       anims.push(el.animate(plan.frame as Keyframe[], opts));
-      const body = el.querySelector<HTMLElement>(":scope > .tile-body");
+      const body = el.querySelector<HTMLElement>(":scope > .tile-clip > .tile-body");
       if (plan.content && body) {
         body.style.transformOrigin = "0 0";
         // The content is already its final size: keep it inside the frame while that catches up (not in
@@ -75,7 +75,7 @@ export function useCardFlip(layout: string, enabled: boolean) {
         for (const el of cards()) {
           el.style.transformOrigin = "";
           el.style.overflow = "";
-          el.querySelector<HTMLElement>(":scope > .tile-body")?.style.removeProperty("transform-origin");
+          el.querySelector<HTMLElement>(":scope > .tile-clip > .tile-body")?.style.removeProperty("transform-origin");
         }
         setAnimating(false);
       },

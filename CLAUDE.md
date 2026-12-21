@@ -65,7 +65,9 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
 - Collapse (phones, below md = 768 px; pure rules in `src/lib/collapse.ts`, tested): every widget but the greeting has
   a chevron right of its pencil (`CollapseButton` in `WidgetSettingsButton`, 44px, labelled by the widget's name,
   `aria-expanded`/`aria-controls`). Collapsed, the Tile shows a slim header (name, a one-line summary, the chevron);
-  the body is `inert` and its height animates (grid rows 1fr ↔ 0fr, 200 ms, not on load, none with Reduce Motion);
+  one wrapper (`.tile-clip`: the card's radius token less its 1px border, overflow hidden) clips the scene bands, the
+  slim header and the body together, so corners match in every state and mid-animation (never give the layers their
+  own radii); the body is `inert` and its height animates (grid rows 1fr ↔ 0fr, 200 ms, not on load, none with Reduce Motion);
   focus moves to the chevron now shown. The widget stays mounted (panels and state survive) and reports its line with
   `useTileSummary(text)` from data it already has (Weather "Toronto · 3° Cloudy", Check-in "Day closed" / "2 of 3
   done", Transit the tab's next departure as a clock time, My teams the shown team's next game or live score, News

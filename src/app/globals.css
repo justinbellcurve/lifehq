@@ -101,6 +101,11 @@ body {
   .card {
     @apply min-w-0 rounded-2xl border border-line bg-surface p-5;
   }
+  /* A dashboard card's content clip (Tile): the card's own radius token, less its 1px border, so the
+     clip follows the border's inner edge exactly. Never give the layers inside their own radii. */
+  .tile-clip {
+    border-radius: calc(var(--radius-2xl) - 1px);
+  }
   .label {
     @apply font-mono text-[11px] font-medium tracking-wider text-muted uppercase;
   }
