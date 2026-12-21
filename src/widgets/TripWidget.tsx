@@ -10,7 +10,9 @@ import { Toast } from "@/components/Toast";
 import { useAirportMatching } from "@/lib/airports";
 import { cityKey, useCityPhotos, type CityPhoto } from "@/lib/cityPhoto";
 import { dayKey, useNow } from "@/lib/useNow";
+import { wrapIndex } from "@/lib/swipe";
 import { CARD_SLIDE_MS, useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
+import { useSwipe } from "@/lib/useSwipe";
 import {
   HOME,
   activeTrips,
@@ -87,6 +89,7 @@ export function TripWidget() {
   const [index, go] = useSlideshow(setKey, slides.length, initial, open || pause.paused, CARD_SLIDE_MS);
   const slide = slides[index] ?? null;
   const photo = photos[index] ?? null;
+  const swipe = useSwipe(slides.length, (d) => go(wrapIndex(index, d, slides.length)));
 
   // Per photo: loaded (true) or failed (false). Text goes light only over a loaded photo.
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
@@ -150,7 +153,7 @@ export function TripWidget() {
             {showPhoto && <div className={`absolute inset-0 ${OVERLAY}`} />}
           </div>
         )}
-        <div className="relative flex flex-1 flex-col p-5">
+        <div className="relative flex flex-1 flex-col p-5" {...swipe}>
           {/* Title left; the photo credit and the settings pencil right, side by side (the credit wraps
               before it would run under the pencil). */}
           <div className="mb-4 flex items-start justify-between gap-3">
@@ -288,7 +291,7 @@ function TripSlide({ trip, place, dots }: { trip: Trip; place: Place | null; dot
   const dates = tripDates(trip);
   return (
     <>
-      <div className={`min-h-0 flex-1 ${FADE}`}>
+      <div className={`min-h-0 flex-1 ${FADE}`} data-swipe-follow>
         <CityName name={place?.name ?? trip.title} />
       </div>
       <InfoRow dots={dots}>
@@ -303,7 +306,7 @@ function CitySlide({ segment, dots }: { segment: CitySegment; dots: ReactNode })
   const { place, flight } = segment;
   return (
     <>
-      <div className={`min-h-0 flex-1 ${FADE}`}>{flight ? <Route flight={flight} /> : <CityName name={place.name} />}</div>
+      <div className={`min-h-0 flex-1 ${FADE}`} data-swipe-follow>{flight ? <Route flight={flight} /> : <CityName name={place.name} />}</div>
       <InfoRow dots={dots}>
         <span className="truncate">{shortRange(segment.start, segment.end)}</span>
         {flight && (

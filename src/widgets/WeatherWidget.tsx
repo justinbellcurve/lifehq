@@ -4,6 +4,7 @@ import { WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButto
 import { useRef, useState, type MouseEvent } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@/components/icons";
 import { CappedDots } from "@/components/CappedDots";
+import { useSwipe } from "@/lib/useSwipe";
 import { SlidePanel } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
 import { AlertIcon, WeatherIcon } from "@/components/weather/WeatherIcon";
@@ -149,6 +150,7 @@ interface CardProps {
 }
 
 function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, onAddCity }: CardProps) {
+  const swipe = useSwipe(count, onStep);
   const { data, error } = useWeather(entry.coords);
   const c = data?.current;
   const condition = c ? currentCondition(c) : null;
@@ -163,6 +165,7 @@ function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, 
       className={`@container relative flex min-h-64 flex-1 cursor-pointer flex-col ${theme.className}`}
       data-theme={"data-theme" in theme ? theme["data-theme"] : undefined}
       onClick={onClick}
+      {...swipe}
     >
       {condition && c && <WeatherScene condition={condition} isDay={c.isDay} />}
       <div className="relative flex flex-1 flex-col gap-3 p-5">
@@ -189,6 +192,7 @@ function Card({ entry, now, count, index, names, onStep, onClick, onViewCities, 
         {/* A narrow card (25% on desktop): the icon above the city, so the name has the whole width. */}
         <div
           key={entry.id}
+          data-swipe-follow
           className="flex flex-1 items-center justify-between gap-3 motion-safe:animate-[slide-in_400ms_ease-out] @max-xs:flex-col-reverse @max-xs:items-start @max-xs:justify-center"
         >
           <div className="min-w-0">

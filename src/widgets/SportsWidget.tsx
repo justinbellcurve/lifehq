@@ -10,7 +10,9 @@ import { Toast } from "@/components/Toast";
 import { useFollowedTeams, useTeamGames } from "@/lib/sports";
 import { gameDate, gameWhen, leagueOf, liveStatus, outcome, scoreLine, teamKey, type FollowedTeam, type LeagueId } from "@/lib/sportsModel";
 import { useNow } from "@/lib/useNow";
+import { wrapIndex } from "@/lib/swipe";
 import { CARD_FADE, CARD_SLIDE_MS, useSlideshow, useSlideshowPause } from "@/lib/useSlideshow";
+import { useSwipe } from "@/lib/useSwipe";
 import { AddTeam } from "./sports/AddTeam";
 import { AddToCalendar } from "./sports/AddToCalendar";
 import { LiveBadge, LiveScore, Opponent, OutcomeBadge, TeamBackdrop, venueAndTv } from "./sports/parts";
@@ -43,6 +45,7 @@ export function SportsWidget() {
   const setKey = favorites.map(teamKey).join("|");
   const [index, go] = useSlideshow(setKey, favorites.length, 0, open || pause.paused, CARD_SLIDE_MS);
   const team = favorites[index] ?? null;
+  const swipe = useSwipe(favorites.length, (d) => go(wrapIndex(index, d, favorites.length)));
 
   function openPanel(opener: HTMLElement, view: { team?: string | null; add?: boolean }) {
     openerRef.current = opener;
@@ -104,7 +107,7 @@ export function SportsWidget() {
         {favorites.map((t) => (
           <TeamBackdrop key={teamKey(t)} team={t} className={`${CARD_FADE} ${t === team ? "opacity-100" : "opacity-0"}`} />
         ))}
-        <div className="relative flex flex-1 flex-col p-5">
+        <div className="relative flex flex-1 flex-col p-5" {...swipe}>
           {/* A narrow card (25% on desktop) puts the label and buttons under the title. */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2 className="font-display text-lg font-bold whitespace-nowrap">My teams</h2>
@@ -116,7 +119,7 @@ export function SportsWidget() {
           </div>
           {/* At least 15rem; taller when a neighbour in the row is, with the footer at the bottom. */}
           <div className="flex min-h-60 flex-1 flex-col gap-3">
-            <div className="min-h-0 flex-1">
+            <div className="min-h-0 flex-1" data-swipe-follow>
               {!now ? null : team ? (
                 <TeamSlide key={teamKey(team)} team={team} now={now} />
               ) : teams.length ? (

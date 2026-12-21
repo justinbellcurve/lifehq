@@ -133,6 +133,12 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   or keyboard focus is in it): several current/upcoming trips cycle (`activeTrips`), else one trip's
   `citySegments` (connections aren't cities; a one-city trip shows that city via `mainPlace`). The overview header (`TripPhoto`) cycles cities too; `SlideDots` jump. Tapping the card opens the
   shown trip, so its buttons stop propagation.
+  Swipe: every slideshow (weather cities, the trip
+  card and `TripPhoto`, My teams) also swipes on touch screens with the shared `useSwipe` (`src/lib/useSwipe.ts`, pure
+  rules in `swipe.ts`, tested): left = next, right = previous, wrapping like the arrows (`wrapIndex`); touch only, a
+  clearly sideways gesture only (`swipeLock`; the area is `touch-action: pan-y`, so vertical scrolling is never blocked),
+  40 px or a quick flick (`swipeStep`); `data-swipe-follow` elements follow the finger a little and snap back (not with
+  Reduce Motion); the click after a swipe is swallowed. A new slideshow spreads the hook on its card.
 - Weather: `/api/weather?lat&lon` (`src/lib/server/weather.ts`) returns Open-Meteo current/hourly/8-day (cached
   10–15 min per location with `use cache`) plus WeatherAPI.com alerts (`WEATHERAPI_KEY`, server-only, cached 15 min;
   `alerts: null` if missing or failing). Pure logic (WMO code → `Condition`, alert severity/kind, local times) is in
