@@ -1,36 +1,91 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { UploadIcon } from "@/components/icons";
 import { applyImport, longBirthday, PEOPLE_KEY, planImport, type PreviewRow } from "@/lib/birthdayModel";
 import { readStored, updateStored } from "@/lib/store";
-import { parseVcf } from "@/lib/vcard";
+import { readVcf, type VcfRead } from "@/lib/readVcf";
 
 const STATUS: Record<PreviewRow["status"], string> = { new: "New", update: "Update", same: "Already added", removed: "Previously removed" };
 
 /**
- * Import contacts' birthdays from a .vcf. The file is read here, in the browser (never uploaded), and
- * cards without a birthday are dropped while reading (parseVcf). The preview lives only in this
- * component's state: never stored or synced; Cancel, Back or closing the panel drops it.
+ * Import contacts' birthdays from a .vcf. The file is read here, in the browser (never uploaded), streamed
+ * through a Web Worker (readVcf) so a large export never freezes the page, with a progress bar and Cancel;
+ * cards without a birthday are dropped while reading. The preview lives only in this component's state:
+ * never stored or synced; Cancel, Back or closing the panel drops it (and stops a read in progress).
  */
 export function ImportView({ onDone }: { onDone: (added: number, updated: number) => void }) {
   const id = useId();
   const [preview, setPreview] = useState<{ rows: PreviewRow[]; total: number; file: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Share of the file read, 0–1, while reading. */
+  const [progress, setProgress] = useState<number | null>(null);
+  const reading = useRef<VcfRead | null>(null);
+  const chooser = useRef<HTMLInputElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const isReading = progress !== null;
+
+  // The file button is gone while reading: focus moves to Cancel.
+  useEffect(() => {
+    if (isReading) cancelButton.current?.focus({ preventScroll: true });
+  }, [isReading]);
+
+  // Closing the panel mid-read stops the worker.
+  useEffect(() => () => reading.current?.cancel(), []);
 
   async function read(file: File) {
     setError(null);
+    setProgress(0);
+    const job = readVcf(file, setProgress);
+    reading.current = job;
     try {
-      // The text is only a local here: parsed, then gone.
-      const { cards, total } = parseVcf(await file.text());
+      const { cards, total } = await job.result;
       if (!total) {
         setError("That file has no contacts in it. Choose a .vcf (vCard) file.");
         return;
       }
       setPreview({ rows: planImport(readStored(PEOPLE_KEY), cards), total, file: file.name });
-    } catch {
-      setError("Couldn't read that file. Choose a .vcf (vCard) file.");
+    } catch (e) {
+      if ((e as Error).message !== "cancelled") setError("Couldn't read that file. Choose a .vcf (vCard) file, or export it again and retry.");
+    } finally {
+      if (reading.current === job) {
+        reading.current = null;
+        setProgress(null);
+      }
     }
+  }
+
+  function cancel() {
+    reading.current?.cancel();
+    reading.current = null;
+    setProgress(null);
+    requestAnimationFrame(() => chooser.current?.focus());
+  }
+
+  if (!preview && progress !== null) {
+    const pct = Math.floor(progress * 100);
+    return (
+      <div className="grid gap-4 px-2 pb-6" data-import-reading>
+        <p className="font-medium" id={`${id}-reading`}>
+          Reading contacts… {pct}%
+        </p>
+        <div
+          role="progressbar"
+          aria-labelledby={`${id}-reading`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          className="h-2 overflow-hidden rounded-full bg-sunk"
+          data-import-progress={pct}
+        >
+          <div className="h-full rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="text-sm text-muted">Large exports with photos can take a moment. Photos and other details are skipped.</p>
+        <button ref={cancelButton} type="button" className="btn min-h-11 w-fit" onClick={cancel} data-import-cancel>
+          Cancel
+        </button>
+      </div>
+    );
   }
 
   if (!preview)
@@ -45,6 +100,7 @@ export function ImportView({ onDone }: { onDone: (added: number, updated: number
             type="file"
             accept=".vcf,.vcard,text/vcard,text/x-vcard"
             className="sr-only"
+            ref={chooser}
             aria-describedby={error ? `${id}-err` : undefined}
             onChange={(e) => {
               const f = e.target.files?.[0];

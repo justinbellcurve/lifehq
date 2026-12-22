@@ -484,7 +484,12 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   leaves `{ deleted, match, at }` for a year: `match` holds only hashes of the UID and of name + month-day, never the
   name. Dates are calendar dates in the profile time zone (`useBirthdayToday`; never the 3 a.m. LifeHQ day: at
   12:30 a.m. on the day it's "Today"); Feb 29 is Feb 28 in other years, on the card and for the alert. Import
-  (`ImportView`): a .vcf read in the browser (`parseVcf`: vCard 2.1/3.0/4.0, folded lines, quoted-printable,
+  (`ImportView`): a .vcf read in the browser, streamed (`file.stream()`) through a Web Worker (`readVcf` +
+  `vcf.worker.ts`, `VcfReader`), so a 60 MB export with photos never freezes the page: "Reading contacts… 42%" (bytes
+  read) and Cancel; no size limit; a failed read says so. Linear: a property's name, parameters and quoted-printable
+  are decided from its first line; skipped ones (PHOTO, ADR, NOTE, X-…) drop their folded lines without building a
+  string, kept ones are joined once (an array). Pieces may split a fold, a CRLF or a UTF-8 character (`VcfReader`:
+  vCard 2.1/3.0/4.0, folded lines, quoted-printable,
   base64, escapes, groups, `tel:` URIs; BDAY with or without year, `--MM-DD`, times, text dates, Apple's 1604 or
   X-APPLE-OMIT-YEAR = no year); only FN/N, BDAY, TEL, EMAIL and UID lines are ever decoded, and a card without a
   usable birthday (or a name) is dropped as soon as its END is read. The preview lives in the component's state only

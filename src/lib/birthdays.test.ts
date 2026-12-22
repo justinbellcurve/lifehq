@@ -30,7 +30,7 @@ import {
   type PersonWithId,
 } from "./birthdayModel.ts";
 import { mergeItems } from "./itemMap.ts";
-import { parseBirthday, parseVcf } from "./vcard.ts";
+import { parseBirthday, parseVcf, VcfReader } from "./vcard.ts";
 
 const card = (lines: string[]) => ["BEGIN:VCARD", ...lines, "END:VCARD"].join("\r\n");
 const ZONE = "America/Toronto";
@@ -100,6 +100,66 @@ describe("vCard: cards", () => {
   });
   it("a card with no name is dropped too", () => {
     assert.equal(parseVcf(card(["VERSION:3.0", "BDAY:1990-01-01", "TEL:555-0105"])).cards.length, 0);
+  });
+});
+
+describe("vCard: large files, read in pieces", () => {
+  /** Feed `text` to a reader in pieces of `size` bytes (UTF-8), as file.stream() would. */
+  const inPieces = (text: string, size: number) => {
+    const bytes = new TextEncoder().encode(text);
+    const r = new VcfReader();
+    for (let i = 0; i < bytes.length; i += size) r.bytes(bytes.subarray(i, i + size));
+    return r.end();
+  };
+  const robin = ["VERSION:3.0", "UID:big-1", "FN:Robin Example", "BDAY:1990-04-12", "TEL;type=CELL:555-0106"];
+
+  it("a 20,000-line folded PHOTO parses in well under a second", () => {
+    const photo = ["PHOTO;ENCODING=b;TYPE=JPEG:" + "A".repeat(74), ...Array.from({ length: 20_000 }, () => " " + "QUJDRA".repeat(12))];
+    const text = card([...robin.slice(0, 3), ...photo, ...robin.slice(3)]);
+    const t0 = performance.now();
+    const { cards } = parseVcf(text);
+    const ms = performance.now() - t0;
+    assert.equal(cards.length, 1);
+    assert.deepEqual(cards[0].phones, [{ number: "555-0106", label: "mobile" }]);
+    assert.ok(ms < 1000, `took ${ms.toFixed(0)} ms`);
+    // Streamed in small pieces too.
+    assert.equal(inPieces(text, 4096).cards.length, 1);
+  });
+  it("a long kept property is joined in linear time", () => {
+    const note = ["NOTE:x", ...Array.from({ length: 20_000 }, () => " y")];
+    const fn = ["FN:Robin ", ...Array.from({ length: 20_000 }, () => " E")];
+    const t0 = performance.now();
+    const [c] = parseVcf(card(["VERSION:3.0", ...fn, "BDAY:1990-04-12", ...note])).cards;
+    assert.ok(performance.now() - t0 < 1000);
+    assert.equal(c.name, "Robin " + "E".repeat(20_000));
+  });
+  it("gives the same cards whatever the piece size: folds, CRLF and UTF-8 characters split between pieces", () => {
+    const text = [
+      card([...robin, "EMAIL:robin@exa", " mple.com", "PHOTO;ENCODING=b:" + "QUJD".repeat(40), " " + "RA==".repeat(30)]),
+      card(["VERSION:3.0", "FN:Zoë Ångström 😀", "BDAY:--07-01", "TEL:555-0107"]),
+      "BEGIN:VCARD\nVERSION:2.1\nFN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=89lodie =\nTest\nBDAY:1988-01-05\nEND:VCARD",
+    ].join("\r\n");
+    const whole = parseVcf(text);
+    assert.equal(whole.cards.length, 3);
+    assert.equal(whole.cards[0].email, "robin@example.com");
+    assert.equal(whole.cards[1].name, "Zoë Ångström 😀");
+    assert.equal(whole.cards[2].name, "Élodie Test");
+    // Every piece size from 1 byte up splits each fold, CRLF and multi-byte character somewhere.
+    for (const size of [1, 2, 3, 5, 7, 13, 64]) assert.deepEqual(inPieces(text, size), whole, `pieces of ${size}`);
+  });
+  it("a CRLF split exactly between two pieces is one line end", () => {
+    const r = new VcfReader();
+    r.text("BEGIN:VCARD\r\nFN:Robin Example\r");
+    r.text("\nBDAY:1990-04-12\r");
+    r.text("\n TEL:555-0106\r\nEND:VCARD");
+    // " TEL…" after the split CRLF is a continuation of BDAY, so the date is unreadable and the card dropped:
+    // proof the \n wasn't taken as an empty line.
+    assert.deepEqual(r.end(), { cards: [], total: 1 });
+    const r2 = new VcfReader();
+    r2.text("BEGIN:VCARD\r\nFN:Robin Ex\r");
+    r2.text("\n ample\r\nBDAY:1990-04-12\r\nEND:VCARD\r");
+    r2.text("\n");
+    assert.equal(r2.end().cards[0].name, "Robin Example");
   });
 });
 

@@ -142,22 +142,6 @@ function parseLine(line: string): Prop | null {
   return { name, params, value };
 }
 
-/** The file's lines, unfolded (a line starting with a space or tab continues the one before; a 2.1 quoted-printable line ending in "=" continues on the next). */
-function* lines(text: string): Generator<string> {
-  let cur: string | null = null;
-  let qpSoft = false;
-  for (const raw of text.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
-    if (cur !== null && (qpSoft || /^[ \t]/.test(raw))) {
-      cur = qpSoft ? cur.slice(0, -1) + raw : cur + raw.slice(1);
-    } else {
-      if (cur !== null) yield cur;
-      cur = raw;
-    }
-    qpSoft = /ENCODING=QUOTED-PRINTABLE|;QUOTED-PRINTABLE/i.test(cur.slice(0, cur.indexOf(":") + 1)) && cur.endsWith("=");
-  }
-  if (cur !== null) yield cur;
-}
-
 // ---------- cards ----------
 
 const PHONE_LABELS: Record<string, string> = { cell: "mobile", mobile: "mobile", iphone: "iPhone", home: "home", work: "work", main: "main", other: "other" };
@@ -206,34 +190,140 @@ function readCard(props: Prop[]): ContactCard | null {
   return { ...(uid ? { uid } : {}), name, birthday, phones, ...(email ? { email } : {}) };
 }
 
+const WANT = new Set(["FN", "N", "BDAY", "TEL", "EMAIL", "UID"]);
+
+/** A property being read: kept (its lines joined once it ends) or skipped (its lines dropped as they come). */
+interface Open {
+  keep: boolean;
+  /** Quoted-printable (from its first line): a line ending in "=" continues on the next. */
+  qp: boolean;
+  /** The last line ended in a QP soft break, so the next line continues it whatever it starts with. */
+  soft: boolean;
+  parts: string[];
+}
+
 /**
- * Read a whole .vcf file. Only the fields above are read from each card (photos and the rest are
- * skipped line by line), and only cards with a birthday and a name come back.
+ * A .vcf read in pieces, in order: `bytes()` for a file's stream (UTF-8, a character split between pieces
+ * is fine) or `text()`, then `end()`. Linear in the file's size: what a property is (name, parameters,
+ * quoted-printable) is decided from its first line only; a property we don't keep (PHOTO, LOGO, SOUND,
+ * KEY, ADR, NOTE, X-…) has its continuation lines dropped without building a string, and a kept one's
+ * lines are joined once. Only FN, N, BDAY, TEL, EMAIL and UID are decoded, and a card without a usable
+ * birthday or name is dropped at its END.
  */
-export function parseVcf(text: string): ParseResult {
-  const cards: ContactCard[] = [];
-  let total = 0;
-  let props: Prop[] | null = null;
-  const WANT = new Set(["FN", "N", "BDAY", "TEL", "EMAIL", "UID"]);
-  for (const line of lines(text)) {
+export class VcfReader {
+  private decoder = new TextDecoder("utf-8");
+  /** The start of a line whose end hasn't arrived yet. */
+  private carry: string[] = [];
+  /** The last piece ended in "\r": a "\n" starting the next belongs to it. */
+  private cr = false;
+  private started = false;
+  private open: Open | null = null;
+  private props: Prop[] | null = null;
+  private cards: ContactCard[] = [];
+  private total = 0;
+
+  bytes(chunk: Uint8Array): void {
+    this.text(this.decoder.decode(chunk, { stream: true }));
+  }
+
+  text(chunk: string): void {
+    if (!chunk) return;
+    if (!this.started) {
+      this.started = true;
+      chunk = chunk.replace(/^\uFEFF/, "");
+    }
+    let i = 0;
+    if (this.cr && chunk[0] === "\n") i = 1;
+    this.cr = false;
+    const n = chunk.length;
+    while (i < n) {
+      // The next line end: \r\n, \r or \n.
+      let j = i;
+      while (j < n) {
+        const c = chunk.charCodeAt(j);
+        if (c === 10 || c === 13) break;
+        j++;
+      }
+      if (j === n) {
+        this.carry.push(chunk.slice(i));
+        return;
+      }
+      const piece = chunk.slice(i, j);
+      const line = this.carry.length ? (this.carry.push(piece), this.carry.join("")) : piece;
+      this.carry = [];
+      this.line(line);
+      if (chunk.charCodeAt(j) === 13) {
+        if (j + 1 === n) {
+          this.cr = true;
+          return;
+        }
+        if (chunk.charCodeAt(j + 1) === 10) j++;
+      }
+      i = j + 1;
+    }
+  }
+
+  end(): ParseResult {
+    this.text(this.decoder.decode());
+    if (this.carry.length) {
+      const last = this.carry.join("");
+      this.carry = [];
+      this.line(last);
+    }
+    this.close();
+    return { cards: this.cards, total: this.total };
+  }
+
+  private line(raw: string): void {
+    const o = this.open;
+    if (o && (o.soft || raw.charCodeAt(0) === 32 || raw.charCodeAt(0) === 9)) {
+      if (o.keep) {
+        if (o.soft) o.parts[o.parts.length - 1] = o.parts[o.parts.length - 1].slice(0, -1);
+        o.parts.push(o.soft ? raw : raw.slice(1));
+      }
+      o.soft = o.qp && raw.endsWith("=");
+      return;
+    }
+    this.close();
+    // The name and parameters, from this first line only.
+    const stop = raw.search(/[;:]/);
+    const name = (stop < 0 ? raw : raw.slice(0, stop)).replace(/^[^.]*\./, "").toUpperCase();
+    const colon = raw.indexOf(":");
+    const head = colon < 0 ? raw : raw.slice(0, colon + 1);
+    const qp = /ENCODING=QUOTED-PRINTABLE|;QUOTED-PRINTABLE/i.test(head);
+    // BEGIN and END matter whenever they come; anything else only inside a card.
+    const keep = name === "BEGIN" || name === "END" || (this.props !== null && WANT.has(name));
+    this.open = { keep, qp, soft: qp && raw.endsWith("="), parts: keep ? [raw] : [] };
+  }
+
+  /** The open property has ended: act on it. */
+  private close(): void {
+    const o = this.open;
+    this.open = null;
+    if (!o?.keep) return;
+    const line = o.parts.join("");
     if (/^BEGIN:VCARD$/i.test(line.trim())) {
-      props = [];
-      continue;
+      this.props = [];
+      return;
     }
     if (/^END:VCARD$/i.test(line.trim())) {
-      if (props) {
-        total++;
-        const card = readCard(props);
-        if (card) cards.push(card);
+      if (this.props) {
+        this.total++;
+        const card = readCard(this.props);
+        if (card) this.cards.push(card);
       }
-      props = null; // the card's other fields are gone here
-      continue;
+      this.props = null; // the card's other fields are gone here
+      return;
     }
-    if (!props) continue;
-    const name = line.slice(0, line.search(/[;:]/)).replace(/^[^.]*\./, "").toUpperCase();
-    if (!WANT.has(name)) continue; // PHOTO, ADR, NOTE…: never decoded or kept
+    if (!this.props) return;
     const p = parseLine(line);
-    if (p) props.push(p);
+    if (p && WANT.has(p.name)) this.props.push(p);
   }
-  return { cards, total };
+}
+
+/** Read a whole .vcf held as text (see VcfReader). */
+export function parseVcf(text: string): ParseResult {
+  const r = new VcfReader();
+  r.text(text);
+  return r.end();
 }
