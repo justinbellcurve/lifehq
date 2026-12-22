@@ -98,6 +98,10 @@ export const CalendarIcon = make(
   </>,
 );
 export const MinusIcon = make(<path d="M6 12h12" />);
+/** A list with ticks (workout logs). */
+export const ListIcon = make(<path d="M10 6.5h10M10 12h10M10 17.5h10M4 6.5l1.2 1.2L7.5 5.4M4 12l1.2 1.2 2.3-2.3M4 17.5l1.2 1.2 2.3-2.3" />);
+/** A stopwatch (rest timer). */
+export const TimerIcon = make(<path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l2.5 1.5M9.5 2.5h5M19 6l1.5-1.5" />);
 export const CheckCircleIcon = make(
   <>
     <circle cx="12" cy="12" r="8.5" />

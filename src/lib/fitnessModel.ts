@@ -3,9 +3,9 @@
  * are in gymModel.ts). Pure (tested in fitness.test.ts).
  *
  * Synced keys:
- *   fitness          { v: 1, goal: 0–7 (0 = Off), unit: "lb" | "kg" }         last write wins
+ *   fitness          { v: 1, goal: 0–7 (0 = Off), unit: lb|kg, distance: km|mi, detail, rest }   last write wins
  *   fitness:saved    { v: 1, items: { [exerciseId]: { on, at } } }            merged per item
- *   fitness:types    { v: 1, items: { [exerciseId]: { kind, at } } }          merged per item
+ *   fitness:types    { v: 1, items: { [exerciseId]: { kind?, detail?, at } } } merged per item
  *   fitness:prs      { v: 1, items: { [entryId]: PrEntry } }                  merged per item
  * Every `fitness:` key merges item by item, newest `at` wins (sync.ts MERGES), so a PR logged on the
  * phone and one on the Mac both survive. A delete keeps a marker (`deleted`, no values) for a year, so
@@ -19,18 +19,36 @@ import { daysFrom } from "./zoneTime.ts";
 
 export const FITNESS_KEY = "fitness";
 export type Unit = "lb" | "kg";
+export type DistanceUnit = "km" | "mi";
+export type Detail = "simple" | "detailed";
+export const REST_TIMES = [0, 60, 90, 120] as const;
 export interface FitnessSettings {
   v: 1;
+  /** Gym days per week: 1–7, or 0 = Off. */
   goal: number;
+  /** Weights. */
   unit: Unit;
+  /** Cardio distance and pace, separate from weights (lb for weights and km for runs is common). */
+  distance: DistanceUnit;
+  /** Logging detail: one line per exercise, or set by set (each exercise can override it). */
+  detail: Detail;
+  /** Rest timer after each set in detailed logging, seconds (0 = off). */
+  rest: number;
 }
-export const DEFAULT_FITNESS: FitnessSettings = { v: 1, goal: 3, unit: "lb" };
+export const DEFAULT_FITNESS: FitnessSettings = { v: 1, goal: 3, unit: "lb", distance: "km", detail: "simple", rest: 0 };
 
 export function readFitnessSettings(raw: unknown): FitnessSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<FitnessSettings>;
   // Gym days per week: 1–7, or 0 = Off (no goal, just the count).
   const goal = typeof r.goal === "number" && r.goal >= 0 && r.goal <= 7 ? Math.round(r.goal) : DEFAULT_FITNESS.goal;
-  return { v: 1, goal, unit: r.unit === "kg" ? "kg" : "lb" };
+  return {
+    v: 1,
+    goal,
+    unit: r.unit === "kg" ? "kg" : "lb",
+    distance: r.distance === "mi" ? "mi" : "km",
+    detail: r.detail === "detailed" ? "detailed" : "simple",
+    rest: REST_TIMES.includes(r.rest as (typeof REST_TIMES)[number]) ? (r.rest as number) : 0,
+  };
 }
 
 // ---------- item maps (saved, types, records), merged per item ----------
@@ -56,7 +74,9 @@ export function setSaved(raw: unknown, id: string, on: boolean, now: number): It
 }
 
 export interface TypeItem extends Stamped {
-  kind: RecordKind;
+  kind?: RecordKind;
+  /** This exercise's logging detail, overriding the setting. */
+  detail?: Detail;
 }
 const KINDS: RecordKind[] = ["weight", "reps", "time"];
 /** The record type chosen for an exercise, else the one its data suggests. */
@@ -66,10 +86,20 @@ export function kindFor(raw: unknown, id: string, fallback: RecordKind): RecordK
 }
 export function setKind(raw: unknown, id: string, kind: RecordKind, now: number): Items<TypeItem> {
   const m = readItems<TypeItem>(raw);
-  return { v: 1, items: { ...m.items, [id]: { kind, at: Math.max(now, (m.items[id]?.at ?? 0) + 1) } } };
+  return { v: 1, items: { ...m.items, [id]: { ...m.items[id], kind, at: Math.max(now, (m.items[id]?.at ?? 0) + 1) } } };
+}
+/** The logging detail for an exercise: its own choice, else the setting. */
+export function detailFor(raw: unknown, id: string, fallback: Detail): Detail {
+  const d = readItems<TypeItem>(raw).items[id]?.detail;
+  return d === "simple" || d === "detailed" ? d : fallback;
+}
+export function setDetail(raw: unknown, id: string, detail: Detail, now: number): Items<TypeItem> {
+  const m = readItems<TypeItem>(raw);
+  return { v: 1, items: { ...m.items, [id]: { ...m.items[id], detail, at: Math.max(now, (m.items[id]?.at ?? 0) + 1) } } };
 }
 
-// ---------- personal records ----------
+// ---------- hand-entered PRs (before logs) ----------
+// Read only by the one-time move into logs (logModel.migratePrs); PRs are now worked out from logs.
 
 export interface PrValues {
   kind: RecordKind;
@@ -105,15 +135,6 @@ export function entries(raw: unknown, ex?: string): (PrEntry & { id: string })[]
   return Object.entries(readItems<PrItem>(raw).items)
     .filter((e): e is [string, PrEntry] => isEntry(e[1]) && (!ex || e[1].ex === ex))
     .map(([id, v]) => ({ ...v, id }));
-}
-export const exercisesWithPrs = (raw: unknown) => new Set(entries(raw).map((e) => e.ex));
-
-/** Valid values for a kind (weight > 0 with 1+ reps; reps 1+; time 1+ s), else null. */
-export function cleanValues(v: PrValues): PrValues | null {
-  const pos = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n > 0;
-  if (v.kind === "weight") return pos(v.kg) && pos(v.reps) ? { kind: "weight", kg: v.kg, reps: Math.round(v.reps!) } : null;
-  if (v.kind === "reps") return pos(v.reps) ? { kind: "reps", reps: Math.round(v.reps!) } : null;
-  return pos(v.sec) ? { kind: "time", sec: Math.round(v.sec!) } : null;
 }
 
 export function addEntry(raw: unknown, id: string, entry: Omit<PrEntry, "at" | "created">, now: number): PrMap {
@@ -162,50 +183,6 @@ export function compare(a: PrValues, b: PrValues): number {
   return (a.sec ?? 0) - (b.sec ?? 0);
 }
 
-/** Oldest first: by the day done, then when logged. */
-const chrono = (a: PrEntry, b: PrEntry) => a.date.localeCompare(b.date) || a.created - b.created;
-
-/** The best entry of a kind (the earliest wins a tie: it got there first). */
-export function best<T extends PrEntry>(list: T[], kind: RecordKind): T | null {
-  let top: T | null = null;
-  for (const e of [...list].filter((e) => e.kind === kind).sort(chrono)) if (!top || compare(e, top) > 0) top = e;
-  return top;
-}
-
-/**
- * Ids of entries that set a new record when they were done: beat every earlier entry of the same
- * exercise and kind (an exact tie doesn't). The first entry of an exercise is its first record.
- */
-export function prIds(list: PrEntry[]): Set<string> {
-  const out = new Set<string>();
-  const tops = new Map<string, PrEntry>();
-  for (const e of [...list].sort(chrono)) {
-    const k = `${e.ex}|${e.kind}`;
-    const top = tops.get(k);
-    if (!top || compare(e, top) > 0) {
-      tops.set(k, e);
-      out.add((e as PrEntry & { id: string }).id);
-    }
-  }
-  return out;
-}
-
-/** The most recent record-setting entry across all exercises, or null. */
-export function latestPr<T extends PrEntry & { id: string }>(list: T[]): T | null {
-  const ids = prIds(list);
-  return [...list].filter((e) => ids.has(e.id)).sort(chrono).at(-1) ?? null;
-}
-
-/** Newest first, for the history list. */
-export const newestFirst = <T extends PrEntry>(list: T[]) => [...list].sort((a, b) => chrono(b, a));
-
-/** The trend line's values, oldest first (kg, reps or seconds); only with 3+ entries of the kind. */
-export function trend(list: PrEntry[], kind: RecordKind): number[] | null {
-  const xs = list.filter((e) => e.kind === kind).sort(chrono);
-  if (xs.length < 3) return null;
-  return xs.map((e) => (kind === "weight" ? e.kg! : kind === "reps" ? e.reps! : e.sec!));
-}
-
 // ---------- units ----------
 
 /** Exact, by definition. */
@@ -241,16 +218,6 @@ export function formatValues(v: PrValues, unit: Unit): string {
   if (v.kind === "weight") return `${formatWeight(v.kg ?? 0, unit)} × ${v.reps ?? 0}`;
   if (v.kind === "reps") return `${v.reps} rep${v.reps === 1 ? "" : "s"}`;
   return formatTime(v.sec ?? 0);
-}
-
-/** For screen readers: "185 pounds for 5 reps". */
-export function spokenValues(v: PrValues, unit: Unit): string {
-  const units = unit === "lb" ? "pounds" : "kilograms";
-  if (v.kind === "weight") return `${weightNumber(v.kg ?? 0, unit)} ${units} for ${v.reps} rep${v.reps === 1 ? "" : "s"}`;
-  if (v.kind === "reps") return `${v.reps} rep${v.reps === 1 ? "" : "s"}`;
-  const s = Math.round(v.sec ?? 0);
-  const m = Math.floor(s / 60);
-  return [m && `${m} minute${m === 1 ? "" : "s"}`, s % 60 && `${s % 60} second${s % 60 === 1 ? "" : "s"}`].filter(Boolean).join(" ");
 }
 
 // ---------- dates ----------

@@ -2,23 +2,31 @@
 
 import { useRef, useState } from "react";
 import { useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
-import { CheckIcon, FlexIcon, MoonIcon, SearchIcon, StarIcon } from "@/components/icons";
+import { CheckIcon, FlexIcon, ListIcon, MoonIcon, PlusIcon, SearchIcon, StarIcon } from "@/components/icons";
 import { GymAnswer } from "@/components/fitness/GymAnswer";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
 import { dailyPick, equipmentLabel, mainMuscle, type Exercise } from "@/lib/exerciseMap";
-import { useExercises, useFitnessSettings, useGym, usePrs, useRecordKinds, useSaved } from "@/lib/fitness";
-import { formatValues, kindFor, latestPr, prIds, shortDay, spokenValues, type PrEntry } from "@/lib/fitnessModel";
-import { ANSWER_LABELS, answerOn, everAnswered, goalLine, gymWeek, type Answer, type GymDay } from "@/lib/gymModel";
+import { useExercises, useFitnessSettings, useGym, useLogs, useRecordKinds, useSaved } from "@/lib/fitness";
+import { detailFor, kindFor, shortDay } from "@/lib/fitnessModel";
+import { ANSWER_LABELS, answerOn, everAnswered, goalLine, gymWeek, inProgress, type Answer, type GymDay } from "@/lib/gymModel";
+import { lastLogOf, latestPrLog, PR_LABELS, prsOf, recordValue, workoutLine, workoutOf, type Log } from "@/lib/logModel";
 import { useNow } from "@/lib/useNow";
 import { deviceDay } from "./checkin/useCheckins";
 import { ExerciseDetail } from "./fitness/ExerciseDetail";
 import { ExerciseLibrary, NO_FILTERS, type LibraryFilters } from "./fitness/ExerciseLibrary";
 import { FitnessScene } from "./fitness/FitnessScene";
-import { PrForm, type PrInput } from "./fitness/PrForm";
+import { LogForm, type LogInput } from "./fitness/LogForm";
+import { LogPicker } from "./fitness/LogPicker";
+import { LogsView } from "./fitness/LogsView";
+import { WorkoutSummary } from "./fitness/WorkoutSummary";
 
-type Entry = PrEntry & { id: string };
-type Level = { kind: "exercise"; id: string } | { kind: "log"; id: string } | { kind: "edit"; id: string; entry: string } | { kind: "week" };
+/** What the panel shows first: the library, Log workout, or Logs. */
+type Root = "library" | "log" | "logs";
+type Level = { kind: "exercise"; id: string } | { kind: "log"; id: string } | { kind: "edit"; log: string } | { kind: "summary"; date: string } | { kind: "week" };
+const ROOT_TITLES: Record<Root, string> = { library: "Exercises", log: "Log workout", logs: "Logs" };
+/** The time of a tap (only ever called from event handlers). */
+const tapTime = () => Date.now();
 type ToastState = { id: string; message: string; undo?: () => void } | null;
 
 const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -126,9 +134,10 @@ function WeekView({ days, onSet }: { days: GymDay[]; onSet: (date: string, a: An
 }
 
 /**
- * Fitness: "Gym today?" (Went / Going / Rest), this week's gym days vs. a weekly goal, an exercise of
- * the day, the latest personal record, and the exercise library (SlidePanel) with each exercise's body
- * map, steps and PRs. Empty (the full scene) only until the first gym answer or PR.
+ * Fitness: "Gym today?" (Went / Going / Rest), this week's gym days vs. a weekly goal, an exercise of the
+ * day, the card's buttons (Log workout, Saved, Logs, Browse), then today's workout so far or the latest
+ * PR. One SlidePanel holds the library, Log workout and Logs, with an exercise, its log form, a workout's
+ * summary and "This week" as levels. Empty (the full scene) only until the first gym answer or log.
  */
 export function FitnessWidget() {
   const now = useNow();
@@ -138,8 +147,9 @@ export function FitnessWidget() {
   const { list, byId, failed } = useExercises();
   const saved = useSaved();
   const kinds = useRecordKinds();
-  const prs = usePrs();
+  const logs = useLogs();
   const [open, setOpen] = useState(false);
+  const [root, setRoot] = useState<Root>("library");
   const [stack, setStack] = useState<Level[]>([]);
   const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
   const [toast, setToast] = useState<ToastState>(null);
@@ -149,52 +159,105 @@ export function FitnessWidget() {
   const answer = today ? answerOn(gym.raw, today) : undefined;
   const hour = now?.getHours() ?? 12;
   const pick = list && today ? dailyPick(list, today) : null;
-  const latest = latestPr(prs.list);
+  const prs = prsOf(logs.list);
+  const latest = latestPrLog(logs.list);
   const latestEx = latest ? byId.get(latest.ex) : undefined;
-  const empty = !everAnswered(gym.raw) && !prs.list.length;
-  const unit = settings.unit;
+  const latestKind = latest ? prs.get(latest.id)?.[0] : undefined;
+  const workout = today ? workoutOf(logs.list, today) : null;
+  const going = workout ? inProgress(gym.raw, today, workout.end) : false;
+  const empty = !everAnswered(gym.raw) && !logs.list.length;
+  const { unit, distance: du } = settings;
   useTileSummary(week ? goalLine(week.count, settings.goal) : null);
   // Saved ids whose exercise is in the data (once it has loaded).
   const savedCount = list ? [...saved.ids].filter((id) => byId.has(id)).length : saved.ids.size;
 
   const kindOf = (e: Exercise) => kindFor(kinds.raw, e.id, e.kind);
-  const recordsOf = (id: string) => prs.list.filter((r) => r.ex === id);
+  const logsOf = (id: string) => logs.list.filter((l) => l.ex === id);
+  const nameOf = (id: string) => byId.get(id)?.name ?? "Exercise";
 
-  function openPanel(opener: HTMLElement, levels: Level[] = []) {
+  function openPanel(opener: HTMLElement, r: Root, levels: Level[] = []) {
     openerRef.current = opener;
+    setRoot(r);
     setStack(levels);
     setOpen(true);
   }
   const pop = () => setStack((s) => s.slice(0, -1));
-  const say = (message: string, undo?: () => void) => setToast({ id: `${Date.now()}`, message, undo });
+  const say = (message: string, undo?: () => void) => setToast({ id: `${tapTime()}`, message, undo });
+  /** After a day loses a log: if none are left, Went goes back to what it was (unless I tapped it). */
+  const afterRemoval = (date: string, without: string) => {
+    if (!logs.list.some((l) => l.date === date && l.id !== without)) gym.unlogged(date);
+  };
 
-  function saveLog(e: Exercise, v: PrInput) {
-    const before = recordsOf(e.id);
-    const at = Date.now();
-    const isPr = prIds([...before, { ...v, ex: e.id, id: "new", at, created: at }]).has("new");
+  function saveNew(e: Exercise, v: LogInput) {
+    const time = tapTime();
     if (v.kind !== kindOf(e)) kinds.set(e.id, v.kind);
-    prs.add({ ...v, ex: e.id });
+    const id = logs.add({ ex: e.id, kind: v.kind, date: v.date, time, sets: v.sets, ...(v.note ? { note: v.note } : {}) });
+    gym.logged(v.date);
+    const mine = prsOf([...logs.list, { id, ex: e.id, kind: v.kind, date: v.date, time, sets: v.sets, at: time, created: time }]).get(id);
     pop();
-    say(isPr ? `New PR: ${formatValues(v, unit)}` : `Logged ${formatValues(v, unit)}`);
+    say(mine ? `Logged ${e.name} · New PR: ${PR_LABELS[mine[0]].toLowerCase()}` : `Logged ${e.name}`);
   }
 
-  function saveEdit(entry: Entry, v: PrInput) {
-    const { id, ...before } = entry;
-    prs.edit(id, { ...v, note: v.note ?? "" });
+  function saveEdit(l: Log, v: LogInput) {
+    const { id, ...before } = l;
+    logs.edit(id, { kind: v.kind, sets: v.sets, date: v.date, note: v.note ?? "" });
+    if (v.date !== l.date) {
+      gym.logged(v.date);
+      afterRemoval(l.date, id);
+    }
     pop();
-    say("PR updated", () => prs.restore(id, before));
+    say("Log updated", () => logs.restore(id, before));
   }
 
-  function remove(entry: Entry) {
-    const { id, ...before } = entry;
-    prs.remove(id);
-    say(`Deleted ${formatValues(entry, unit)}`, () => prs.restore(id, before));
+  function remove(l: Log) {
+    const { id, ...before } = l;
+    logs.remove(id);
+    afterRemoval(l.date, id);
+    say(`Deleted ${nameOf(l.ex)}, ${shortDay(l.date, today)}`, () => {
+      logs.restore(id, before);
+      gym.logged(l.date);
+    });
   }
 
   const sub: SubView[] = [];
   for (const l of stack) {
     if (l.kind === "week") {
       if (week) sub.push({ key: "week", title: "This week", content: <WeekView days={week.days} onSet={gym.set} /> });
+      continue;
+    }
+    if (l.kind === "summary") {
+      const w = workoutOf(logs.list, l.date);
+      if (!w) break;
+      sub.push({
+        key: `summary:${l.date}`,
+        title: "Workout done",
+        content: <WorkoutSummary workout={w} prs={prs} byId={byId} unit={unit} distanceUnit={du} onDone={() => setOpen(false)} />,
+      });
+      continue;
+    }
+    if (l.kind === "edit") {
+      const entry = logs.list.find((x) => x.id === l.log);
+      const e = entry && byId.get(entry.ex);
+      if (!entry || !e) break;
+      sub.push({
+        key: `edit:${entry.id}`,
+        title: `Edit ${e.name}`,
+        content: (
+          <LogForm
+            exercise={e}
+            kind={entry.kind}
+            detail={detailFor(kinds.raw, e.id, settings.detail)}
+            unit={unit}
+            distanceUnit={du}
+            rest={settings.rest}
+            today={today}
+            last={null}
+            entry={entry}
+            onDetail={(d) => kinds.setDetail(e.id, d)}
+            onSave={(v) => saveEdit(entry, v)}
+          />
+        ),
+      });
       continue;
     }
     const e = byId.get(l.id);
@@ -208,24 +271,71 @@ export function FitnessWidget() {
             exercise={e}
             kind={kindOf(e)}
             unit={unit}
+            distanceUnit={du}
             today={today}
             saved={saved.ids.has(e.id)}
-            records={recordsOf(e.id)}
+            logs={logsOf(e.id)}
             onToggleSaved={() => saved.set(e.id, !saved.ids.has(e.id))}
             onLog={() => setStack((s) => [...s, { kind: "log", id: e.id }])}
-            onEdit={(entry) => setStack((s) => [...s, { kind: "edit", id: e.id, entry: entry.id }])}
+            onEdit={(entry) => setStack((s) => [...s, { kind: "edit", log: entry.id }])}
             onDelete={remove}
           />
         ),
       });
-    } else if (l.kind === "log") {
-      sub.push({ key: `log:${e.id}`, title: "Log a PR", content: <PrForm kind={kindOf(e)} unit={unit} today={today} onSave={(v) => saveLog(e, v)} /> });
     } else {
-      const entry = prs.list.find((r) => r.id === l.entry);
-      if (!entry) break;
-      sub.push({ key: `edit:${entry.id}`, title: "Edit PR", content: <PrForm kind={entry.kind} unit={unit} today={today} entry={entry} onSave={(v) => saveEdit(entry, v)} /> });
+      sub.push({
+        key: `log:${e.id}`,
+        title: e.name,
+        content: (
+          <LogForm
+            exercise={e}
+            kind={kindOf(e)}
+            detail={detailFor(kinds.raw, e.id, settings.detail)}
+            unit={unit}
+            distanceUnit={du}
+            rest={settings.rest}
+            today={today}
+            last={lastLogOf(logs.list, e.id)}
+            onDetail={(d) => kinds.setDetail(e.id, d)}
+            onSave={(v) => saveNew(e, v)}
+          />
+        ),
+      });
     }
   }
+
+  const rootView =
+    root === "log" ? (
+      <LogPicker
+        list={list}
+        byId={byId}
+        saved={saved.ids}
+        logs={logs.list}
+        workout={workout}
+        unit={unit}
+        distanceUnit={du}
+        today={today}
+        onPick={(e) => setStack([{ kind: "log", id: e.id }])}
+        onFinish={() => {
+          gym.finish(today);
+          setStack([{ kind: "summary", date: today }]);
+        }}
+      />
+    ) : root === "logs" ? (
+      <LogsView
+        logs={logs.list}
+        byId={byId}
+        answers={(d) => answerOn(gym.raw, d)}
+        unit={unit}
+        distanceUnit={du}
+        today={today}
+        onOpen={(e) => setStack([{ kind: "exercise", id: e.id }])}
+        onEdit={(l) => setStack([{ kind: "edit", log: l.id }])}
+        onDelete={remove}
+      />
+    ) : (
+      <ExerciseLibrary list={list} failed={failed} saved={saved.ids} logged={logs.logged} filters={filters} onFilters={setFilters} onOpen={(e) => setStack([{ kind: "exercise", id: e.id }])} />
+    );
 
   const panel = now && (
     <SlidePanel
@@ -234,22 +344,14 @@ export function FitnessWidget() {
         setOpen(false);
         setStack([]);
       }}
-      title="Exercises"
-      closeLabel="Close exercises"
+      title={ROOT_TITLES[root]}
+      closeLabel={`Close ${ROOT_TITLES[root].toLowerCase()}`}
       returnFocusRef={openerRef}
       size="md"
       sub={sub.length ? sub : null}
       onBack={pop}
     >
-      <ExerciseLibrary
-        list={list}
-        failed={failed}
-        saved={saved.ids}
-        withPrs={prs.withPrs}
-        filters={filters}
-        onFilters={setFilters}
-        onOpen={(e) => setStack([{ kind: "exercise", id: e.id }])}
-      />
+      {rootView}
     </SlidePanel>
   );
   const toastEl = toast && (
@@ -261,27 +363,14 @@ export function FitnessWidget() {
       onDismiss={() => setToast(null)}
     />
   );
-  const browse = (primary: boolean) => (
-    <button
-      type="button"
-      className={`btn ${primary ? "btn-primary" : ""} inline-flex min-h-11 items-center gap-1.5 font-medium`}
-      aria-haspopup="dialog"
-      data-browse
-      onClick={(e) => {
-        // Saved · N turns the Saved filter on; Browse is the whole library again.
-        setFilters((f) => (f.saved ? { ...f, saved: false } : f));
-        openPanel(e.currentTarget);
-      }}
-    >
-      <SearchIcon width={18} height={18} /> Browse exercises
-    </button>
-  );
 
-  // The card's buttons, in every state (empty included): Browse, and Saved · N when anything is saved.
-  // One line when both fit; a narrow card wraps them, one under the other.
-  const buttons = (primary: boolean) => (
-    <div className="flex flex-wrap items-center gap-2">
-      {browse(primary)}
+  // The card's buttons, in every state (empty included): Log workout, Saved · N (when anything is saved),
+  // Logs (with any log) and Browse exercises. One row when they fit; a narrow card wraps them.
+  const buttons = (
+    <div className="flex flex-wrap items-center gap-2" data-fitness-buttons>
+      <button type="button" className="btn btn-primary inline-flex min-h-11 items-center gap-1.5 font-medium" aria-haspopup="dialog" data-log-workout onClick={(e) => openPanel(e.currentTarget, "log")}>
+        <PlusIcon width={18} height={18} /> Log workout
+      </button>
       {savedCount > 0 && (
         <button
           type="button"
@@ -290,12 +379,30 @@ export function FitnessWidget() {
           data-saved-count={savedCount}
           onClick={(e) => {
             setFilters({ ...NO_FILTERS, saved: true });
-            openPanel(e.currentTarget);
+            openPanel(e.currentTarget, "library");
           }}
         >
           <StarIcon width={18} height={18} fill="currentColor" /> Saved<span className="sr-only"> exercises</span> · {savedCount}
         </button>
       )}
+      {logs.list.length > 0 && (
+        <button type="button" className="btn inline-flex min-h-11 items-center gap-1.5 font-medium" aria-haspopup="dialog" data-logs-button onClick={(e) => openPanel(e.currentTarget, "logs")}>
+          <ListIcon width={18} height={18} /> Logs
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn inline-flex min-h-11 items-center gap-1.5 font-medium"
+        aria-haspopup="dialog"
+        data-browse
+        onClick={(e) => {
+          // Saved · N turns the Saved filter on; Browse is the whole library again.
+          setFilters((f) => (f.saved ? { ...f, saved: false } : f));
+          openPanel(e.currentTarget, "library");
+        }}
+      >
+        <SearchIcon width={18} height={18} /> Browse exercises
+      </button>
     </div>
   );
 
@@ -307,13 +414,13 @@ export function FitnessWidget() {
         <Header />
         <div className="relative flex flex-col items-start gap-2 px-5 pt-3 pb-[124px]">
           <p className="font-display text-[28px] leading-[34px] font-bold tracking-[-0.01em]">Your gym week</p>
-          <p className="max-w-[36ch] text-[15px] text-muted">Answer &ldquo;Gym today?&rdquo; to fill in the week, or find an exercise and log a PR.</p>
+          <p className="max-w-[36ch] text-[15px] text-muted">Answer &ldquo;Gym today?&rdquo; to fill in the week, or log a workout.</p>
           {today && (
             <div className="w-full max-w-sm">
               <GymAnswer answer={answer} hour={hour} onAnswer={(a) => gym.set(today, a)} compact />
             </div>
           )}
-          <div className="mt-1">{buttons(true)}</div>
+          <div className="mt-1">{buttons}</div>
         </div>
         {panel}
         {toastEl}
@@ -327,7 +434,7 @@ export function FitnessWidget() {
       <Header />
       <div className="relative flex min-w-0 flex-1 flex-col gap-4 p-5">
         {today && <GymAnswer answer={answer} hour={hour} onAnswer={(a) => gym.set(today, a)} />}
-        {week && <GymWeek days={week.days} count={week.count} goal={settings.goal} onEdit={(el) => openPanel(el, [{ kind: "week" }])} />}
+        {week && <GymWeek days={week.days} count={week.count} goal={settings.goal} onEdit={(el) => openPanel(el, "library", [{ kind: "week" }])} />}
 
         {pick ? (
           <button
@@ -335,7 +442,7 @@ export function FitnessWidget() {
             className="grid min-h-11 w-full cursor-pointer gap-0.5 rounded-xl bg-sunk px-3 py-2.5 text-left transition-colors hover:bg-ink/[0.06] focus-visible:outline-2 focus-visible:outline-accent"
             aria-haspopup="dialog"
             data-daily={pick.id}
-            onClick={(ev) => openPanel(ev.currentTarget, [{ kind: "exercise", id: pick.id }])}
+            onClick={(ev) => openPanel(ev.currentTarget, "library", [{ kind: "exercise", id: pick.id }])}
           >
             <span className="text-[13px] text-muted">Exercise of the day</span>
             <span className="font-medium break-words">{pick.name}</span>
@@ -350,27 +457,37 @@ export function FitnessWidget() {
           </div>
         )}
 
-        {latest && latestEx ? (
+        {buttons}
+
+        {workout && going ? (
           <button
             type="button"
-            className="-mx-1 flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-left hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent"
+            className="-mx-1 -mt-1 flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-left hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent"
+            aria-haspopup="dialog"
+            data-workout-line
+            onClick={(ev) => openPanel(ev.currentTarget, "log")}
+          >
+            <span className="size-2.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+            <span className="min-w-0 text-sm">
+              <span className="font-semibold">Today&apos;s workout:</span> {workoutLine(workout)}
+            </span>
+          </button>
+        ) : latest && latestEx && latestKind ? (
+          <button
+            type="button"
+            className="-mx-1 -mt-1 flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-left hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent"
             aria-haspopup="dialog"
             data-latest-pr={latest.id}
-            onClick={(ev) => openPanel(ev.currentTarget, [{ kind: "exercise", id: latestEx.id }])}
+            onClick={(ev) => openPanel(ev.currentTarget, "library", [{ kind: "exercise", id: latestEx.id }])}
           >
-            <FlexIcon width={20} height={20} className="shrink-0 text-sun" />
-            <span className="min-w-0 text-sm" aria-hidden="true">
-              <span className="font-semibold">New PR:</span> {latestEx.name}, {formatValues(latest, unit)}, {shortDay(latest.date, today)}
-            </span>
-            <span className="sr-only">
-              New PR: {latestEx.name}, {spokenValues(latest, unit)}, {shortDay(latest.date, today)}
+            <FlexIcon width={20} height={20} className="shrink-0 text-sun" aria-hidden="true" />
+            <span className="min-w-0 text-sm">
+              <span className="font-semibold">New PR:</span> {latestEx.name}, {recordValue(latestKind, latest, unit, du)}, {shortDay(latest.date, today)}
             </span>
           </button>
         ) : (
-          <p className="text-sm text-muted">No PRs yet. Log one from any exercise.</p>
+          <p className="text-sm text-muted">No PRs yet. Log a workout and they show up here.</p>
         )}
-
-        {buttons(false)}
       </div>
       {panel}
       {toastEl}

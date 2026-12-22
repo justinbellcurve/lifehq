@@ -81,7 +81,7 @@ export const widgets: WidgetDefinition[] = [
   {
     id: "fitness",
     title: "Fitness",
-    description: "Gym today? Your gym week, an exercise library and personal records.",
+    description: "Gym today? Your gym week, workout logs, PRs and an exercise library.",
     Icon: DumbbellIcon,
     width: { min: 3, def: 6 },
     bleed: true,

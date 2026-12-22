@@ -22,6 +22,8 @@ export interface GymItem extends Stamped {
   auto?: boolean;
   /** The answer that logging replaced (absent = none). */
   before?: Answer;
+  /** "Finish workout" (ms): the day's workout is done until something else is logged after it. */
+  finished?: number;
 }
 export type GymMap = Items<GymItem>;
 
@@ -37,8 +39,18 @@ const later = (m: GymMap, date: string, now: number) => Math.max(now, (m.items[d
 /** An answer tapped by hand (or cleared with undefined): it's mine, so logging rules no longer touch it. */
 export function setAnswer(raw: unknown, date: string, answer: Answer | undefined, now: number): GymMap {
   const m = readGym(raw);
-  return { v: 1, items: { ...m.items, [date]: { ...(answer ? { answer } : {}), at: later(m, date, now) } } };
+  return { v: 1, items: { ...m.items, [date]: { ...(answer ? { answer } : {}), ...keepFinished(m, date), at: later(m, date, now) } } };
 }
+
+const keepFinished = (m: GymMap, date: string) => (m.items[date]?.finished ? { finished: m.items[date].finished } : {});
+
+/** "Finish workout": the day's workout is marked done (logging again later picks it up again). */
+export function setFinished(raw: unknown, date: string, now: number): GymMap {
+  const m = readGym(raw);
+  return { v: 1, items: { ...m.items, [date]: { ...m.items[date], finished: now, at: later(m, date, now) } } };
+}
+/** A workout is in progress until it's finished, and again when something is logged after that. */
+export const inProgress = (raw: unknown, date: string, lastLog: number | null) => lastLog !== null && (readGym(raw).items[date]?.finished ?? 0) < lastLog;
 
 /** Something was logged on `date`: the day counts as Went (remembering what it was, unless it already was Went). */
 export function markLogged(raw: unknown, date: string, now: number): GymMap {
@@ -46,7 +58,7 @@ export function markLogged(raw: unknown, date: string, now: number): GymMap {
   const cur = m.items[date];
   if (cur?.answer === "went") return m;
   const before = isAnswer(cur?.answer) ? cur.answer : undefined;
-  return { v: 1, items: { ...m.items, [date]: { answer: "went", auto: true, ...(before ? { before } : {}), at: later(m, date, now) } } };
+  return { v: 1, items: { ...m.items, [date]: { answer: "went", auto: true, ...(before ? { before } : {}), ...keepFinished(m, date), at: later(m, date, now) } } };
 }
 
 /** Every log of `date` was removed: a Went that logging set goes back to what it was; one I tapped stays. */
@@ -54,7 +66,7 @@ export function markUnlogged(raw: unknown, date: string, now: number): GymMap {
   const m = readGym(raw);
   const cur = m.items[date];
   if (!cur?.auto) return m;
-  return { v: 1, items: { ...m.items, [date]: { ...(cur.before ? { answer: cur.before } : {}), at: later(m, date, now) } } };
+  return { v: 1, items: { ...m.items, [date]: { ...(cur.before ? { answer: cur.before } : {}), ...keepFinished(m, date), at: later(m, date, now) } } };
 }
 
 /**

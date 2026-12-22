@@ -439,14 +439,14 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   the steam drifts (`.news-steam`, none with reduced motion). No image, or one that fails: `SceneTile`, a crop of
   the same scene (still), the thumbnail's size, so rows stay even. Text on the scene is AA in both themes (checked).
 - Fitness (`src/widgets/FitnessWidget.tsx`, title "Fitness"; parts in `src/widgets/fitness/`): gym days ("Gym
-  today?"), an exercise library and personal records (no workout logging or weigh-ins yet). Gym days
+  today?"), workout logging with PRs worked out from the logs, and an exercise library (no weigh-ins yet). Gym days
   (`src/lib/gymModel.ts`, tested in `gym.test.ts`): synced `fitness:gym` `{ v: 1, items: { [date]: { answer?:
-  went|going|rest, auto?, before?, at } } }`, one per LifeHQ day on the answering device (like check-ins), merged per
+  went|going|rest, auto?, before?, finished?, at } } }`, one per LifeHQ day on the answering device (like check-ins), merged per
   day; a clear keeps the item without `answer`. Card: `GymAnswer` (`src/components/fitness/`, shared with the banner):
   "Gym today?" Went / Going / Rest (48px, one row, `aria-pressed`, press again to clear, changeable all day); still
-  Going from 5 p.m. to 3 a.m. → "Did you make it?" Went / Rest (`gymQuestion`). Logging (later) uses `markLogged`
+  Going from 5 p.m. to 3 a.m. → "Did you make it?" Went / Rest (`gymQuestion`). Logging uses `markLogged`
   (Went, `auto`, remembering `before`) and `markUnlogged` (all of a day's logs gone: `before` back, unless Went was
-  tapped). The week strip (`gymWeek`, Monday to Sunday): Went filled with a tick, Rest a moon, Going a dashed accent
+  tapped); "Finish workout" sets `finished` (`setFinished`), and `inProgress` is a log after it. The week strip (`gymWeek`, Monday to Sunday): Went filled with a tick, Rest a moon, Going a dashed accent
   ring (today only; a past Going is no answer), no answer an empty ring, dashed ahead; the whole strip is one button
   opening "This week" (each day so far: Went / Rest, today also Going). `goalLine`: "2 of 3 this week" ("· Goal met"),
   or "2 gym days this week" with the goal Off; no guilt wording. Move from check-ins (`migrateGym`, `useGymMigration`
@@ -471,28 +471,46 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   e-z bar, medicine ball), Bench (from the name: bench/incline/decline; the source has none), Bands, No equipment; foam
   roll, exercise ball and "other" get no chip and show their own word. Record type from the data: cardio, stretching or
   a static hold → time; body only → reps; else weight × reps; changeable per exercise (synced `fitness:types`).
-  `filterExercises` (muscle AND equipment AND every search word, accents ignored, Saved, My PRs) and `dailyPick` (the
-  group rotates daily through all 12; a stable pick among beginner/intermediate strength exercises). Pure rules in
-  `src/lib/fitnessModel.ts` (tested in `fitness.test.ts`): synced `fitness` `{ v: 1, goal: 3 (0 = Off), unit: "lb" }` (last
-  write wins) and three item maps `{ v: 1, items: { [id]: { ..., at } } }`: `fitness:saved` (`{ on, at }`),
-  `fitness:types`, `fitness:prs` (`{ ex, kind, kg?, reps?, sec?, date, note?, at, created }`). Every `fitness:` key is
-  in `sync.ts` MERGES (`mergeItems`, `src/lib/itemMap.ts`: per item, newer `at` wins, ties broken the same on every device), so PRs logged on
-  two devices both stay. A delete keeps a marker `{ deleted, ex, at }` for a year (`TOMBSTONE_MS`; pruned only on a
-  local write, never in a merge) so a device offline for months can't bring it back; Undo writes the old copy with a
-  newer `at`. Weights are kg, exact (`KG_PER_LB` = 0.45359237, never rounded when stored); the display rounds to one
-  decimal (185 lb → 83.9 kg → 185 lb), and an edit that doesn't touch the weight keeps the stored kg. `compare`:
-  heavier, or the same weight for more reps; most reps; longest time. `prIds`: an entry beats every earlier one of that
-  exercise and kind, ordered by the day done then when logged (an exact tie isn't a PR; the first entry is the first
-  record). Card (bleed): the empty state (the full scene, "Your gym week", "Gym today?", the buttons) only until the
-  first ever gym answer or PR (`everAnswered`), so it never empties on a Monday; else a 128px scene band with the
-  title and pencil, "Gym today?", the week strip with the goal line,
-  Exercise of the day (opens it), the latest PR in one line with `FlexIcon` ("New PR: Bench press, 185 lb × 5, Tue";
-  opens it), Browse exercises and "Saved · N" (only when something is saved, in every state, empty included; opens the
-  library with Saved on, while Browse turns it off; a narrow card wraps it under Browse). Panel: the library ("Check your form, and start light.", search, muscle and equipment
-  chips, Saved, My PRs, the count, 50 rows at a time, a credit line) → an exercise (save star, equipment, level, record
-  type, body map, records: best, a trend line from 3 entries, history newest first with New PR, edit and delete with
-  Undo; numbered steps) → Log a PR / Edit PR (`PrForm`: type, weight in the chosen unit + reps, reps, or min:sec; date
-  today by default and never ahead; note). Settings (`FitnessSettings`): gym days per week (Off, 1–7), units lb/kg.
+  `filterExercises` (muscle AND equipment AND every search word, accents ignored, Saved, Logged) and `dailyPick` (the
+  group rotates daily through all 12; a stable pick among beginner/intermediate strength exercises). Settings
+  (`src/lib/fitnessModel.ts`, tested in `fitness.test.ts`): synced `fitness` `{ v: 1, goal: 3 (0 = Off), unit: "lb",
+  distance: "km", detail: "simple", rest: 0 (60/90/120) }` (last write wins; distance is its own unit, so lb with km
+  works); item maps `fitness:saved` (`{ on, at }`) and `fitness:types` (`{ kind?, detail?, at }`: the record type and
+  the Simple/Detailed override per exercise, `detailFor`). Logs (`src/lib/logModel.ts`, tested in `logs.test.ts`):
+  synced `fitness:logs` `{ v: 1, items: { [id]: { ex, kind, date, time, sets: [{ kg?, reps?, sec?, km?, warmup? }],
+  note?, from?: "pr", at, created } } }`, one entry per exercise logged; `date` is the LifeHQ day (3 a.m.), `time` when
+  it was done. Every `fitness:` key is in `sync.ts` MERGES (`mergeItems`, `src/lib/itemMap.ts`: per item, newer `at`
+  wins, ties broken the same on every device), so logs from two devices both stay; a delete keeps `{ deleted, ex, at }`
+  for a year (`TOMBSTONE_MS`; pruned only on a local write, never in a merge); Undo writes the old copy with a newer
+  `at`. Weights are kg and distances km, exact (`KG_PER_LB` = 0.45359237, `KM_PER_MI` = 1.609344, never rounded when
+  stored); the display rounds (185 lb → 83.9 kg → 185 lb). Simple is identical sets (`fromSimple`/`toSimple`; Simple
+  is offered only while the sets are identical, so switching never loses anything); `prefill` copies my last log of
+  that exercise (else 3 × 10, or 10:00), so most logs are one tap on Save; `nextSet` copies the row before (not the
+  warm-up). PRs (`prsOf`, `recordsOf`): per exercise, working sets only (warm-ups never count), ordered by day then
+  when logged: heaviest (then more reps at that weight), most reps, longest time, and with distance longest distance
+  and fastest pace (min/km or min/mi by the distance unit); a log beats every earlier one (an exact tie isn't a PR;
+  the first log is the first record); compared in kg, so units never make or break one. `workoutOf`: a day's logs
+  (exercises, working sets, minutes from the first log to the last). Hand-entered PRs (`fitness:prs`, read by nothing
+  else now) move into logs once (`migratePrs`, `useLogMigration` in `GymAlert`): id `pr-<id>`, one set, date, note
+  and times kept, never over a log or its delete marker. Card (bleed): the empty state (the full scene, "Your gym
+  week", "Gym today?", the buttons) only until the first gym answer or log (`everAnswered`), so it never empties on a
+  Monday; else a 128px scene band with the title and pencil, "Gym today?", the week strip with the goal line, Exercise
+  of the day (opens it), the buttons (Log workout primary, "Saved · N" when anything is saved (opens the library with
+  Saved on; Browse turns it off), Logs with any log, Browse exercises; in every state, wrapping on a narrow card),
+  then today's workout while in progress ("Today's workout: 3 exercises · 24 min", opens Log workout) or the latest
+  PR in one line with `FlexIcon` ("New PR: Bench press, 185 lb × 5, Tue"; opens it). One SlidePanel, its root the
+  library, Log workout or Logs: Log workout (`LogPicker`: today's workout with Finish workout, then Saved, Recent and a
+  search of the library) → `LogForm` (last time; Simple / Detailed (saved per exercise); Simple: 48px steppers for
+  sets, reps and weight (`weightStep`: 5 lb / 2.5 kg) or min:sec, numbers large; Detailed: set rows, + Set, warm-up,
+  remove, distance and pace for cardio, note, and the rest timer after + Set when on (countdown, Skip, a soft WebAudio
+  chime and `navigator.vibrate`; no animation with Reduce Motion); record type and date (never ahead) under "More";
+  sticky 48px Save) → toast "Logged X" or "· New PR: heaviest". Finish workout → `WorkoutSummary` (exercises, sets,
+  minutes, new PRs). Logs (`LogsView`): By exercise (each with its top record → the exercise) / By day (the Went /
+  Rest answer, each log with New PR, edit, delete with Undo), search and muscle chips for both. An exercise (save
+  star, equipment, level, record type, body map, records from logs: each PR kind, a trend of the best set from 3
+  logs, history newest first with New PR, edit and delete with Undo, Log; numbered steps). Deleting a day's last
+  log calls `markUnlogged`; its Undo `markLogged`. Settings (`FitnessSettings`): gym days per week (Off, 1–7),
+  Weight lb/kg, Distance km/mi, Logging detail, Rest timer.
   `FitnessScene`: a dumbbell resting on the horizon with the sun rising behind it (the logo's echo), a kettlebell and a
   bench; static. Text on it AA in both themes (checked).
 - Birthdays (`src/widgets/BirthdaysWidget.tsx`, title "Birthdays", bleed; parts in `src/widgets/birthdays/`; pure logic in

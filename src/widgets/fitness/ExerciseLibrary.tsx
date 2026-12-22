@@ -18,7 +18,7 @@ export interface LibraryFilters {
 export const NO_FILTERS: LibraryFilters = { query: "", group: null, equipment: null, saved: false, mine: false };
 
 /**
- * The exercise library: search by name, muscle and equipment chips (combined), Saved and My PRs, how
+ * The exercise library: search by name, muscle and equipment chips (combined), Saved and Logged, how
  * many match, then the list (name; main muscle, equipment, level), 50 at a time. The filters live in
  * the widget, so they're kept while an exercise is open.
  */
@@ -26,7 +26,7 @@ export function ExerciseLibrary({
   list,
   failed,
   saved,
-  withPrs,
+  logged,
   filters: f,
   onFilters,
   onOpen,
@@ -34,7 +34,7 @@ export function ExerciseLibrary({
   list: Exercise[] | null;
   failed: boolean;
   saved: ReadonlySet<string>;
-  withPrs: ReadonlySet<string>;
+  logged: ReadonlySet<string>;
   filters: LibraryFilters;
   onFilters: (f: LibraryFilters) => void;
   onOpen: (e: Exercise, opener: HTMLElement) => void;
@@ -45,7 +45,7 @@ export function ExerciseLibrary({
     setShownCount(PAGE);
     onFilters({ ...f, ...patch });
   };
-  const shown = list ? filterExercises(list, { query: f.query, group: f.group, equipment: f.equipment, saved: f.saved ? saved : null, mine: f.mine ? withPrs : null }) : [];
+  const shown = list ? filterExercises(list, { query: f.query, group: f.group, equipment: f.equipment, saved: f.saved ? saved : null, mine: f.mine ? logged : null }) : [];
 
   return (
     <div className="grid gap-4 px-2 pt-1" data-library>
@@ -75,7 +75,7 @@ export function ExerciseLibrary({
           Saved
         </button>
         <button type="button" aria-pressed={f.mine} className={CHIP} onClick={() => set({ mine: !f.mine })}>
-          My PRs
+          Logged
         </button>
         <p className="ml-auto text-sm text-muted" aria-live="polite" data-match-count>
           {list ? `${shown.length} exercise${shown.length === 1 ? "" : "s"}` : ""}
@@ -112,7 +112,7 @@ export function ExerciseLibrary({
         </>
       ) : (
         <p className="py-6 text-center text-muted">
-          {f.saved && !saved.size ? "No saved exercises yet. Tap the star on one to save it." : f.mine && !withPrs.size ? "No PRs yet." : "No exercises match."}
+          {f.saved && !saved.size ? "No saved exercises yet. Tap the star on one to save it." : f.mine && !logged.size ? "Nothing logged yet." : "No exercises match."}
         </p>
       )}
       <p className="text-xs text-muted">

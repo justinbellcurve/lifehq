@@ -3,25 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { CHECKIN_PREFIX, readDay, type Day } from "./checkinModel";
 import { toExercise, type Exercise, type RawExercise, type RecordKind } from "./exerciseMap";
-import {
-  addEntry,
-  deleteEntry,
-  editEntry,
-  entries,
-  exercisesWithPrs,
-  FITNESS_KEY,
-  PRS_KEY,
-  readFitnessSettings,
-  restoreEntry,
-  SAVED_KEY,
-  savedIds,
-  setKind,
-  setSaved,
-  TYPES_KEY,
-  type FitnessSettings,
-  type PrEntry,
-} from "./fitnessModel";
-import { GYM_KEY, markLogged, markUnlogged, migrateGym, setAnswer, type Answer } from "./gymModel";
+import { FITNESS_KEY, PRS_KEY, readFitnessSettings, SAVED_KEY, savedIds, setDetail, setKind, setSaved, TYPES_KEY, type Detail, type FitnessSettings } from "./fitnessModel";
+import { addLog, deleteLog, editLog, logList, LOGS_KEY, migratePrs, restoreLog, type LogEntry } from "./logModel";
+import { GYM_KEY, markLogged, markUnlogged, migrateGym, setAnswer, setFinished, type Answer } from "./gymModel";
 import { readStored, updateStored, useStored, useStoredPrefix } from "./store";
 
 // ---------- the exercise library (public domain data, loaded only when needed) ----------
@@ -74,27 +58,45 @@ export function useSaved() {
 
 export function useRecordKinds() {
   const [raw] = useStored<unknown>(TYPES_KEY);
-  return { raw, set: (id: string, kind: RecordKind) => updateStored(TYPES_KEY, (cur) => setKind(cur, id, kind, Date.now())) };
+  return {
+    raw,
+    set: (id: string, kind: RecordKind) => updateStored(TYPES_KEY, (cur) => setKind(cur, id, kind, Date.now())),
+    setDetail: (id: string, detail: Detail) => updateStored(TYPES_KEY, (cur) => setDetail(cur, id, detail, Date.now())),
+  };
 }
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-export function usePrs() {
-  const [raw] = useStored<unknown>(PRS_KEY);
-  const list = useMemo(() => entries(raw), [raw]);
-  const withPrs = useMemo(() => exercisesWithPrs(raw), [raw]);
+/** Workout logs (`fitness:logs`): add, edit, delete and restore, each on the latest stored value. */
+export function useLogs() {
+  const [raw] = useStored<unknown>(LOGS_KEY);
+  const list = useMemo(() => logList(raw), [raw]);
+  const logged = useMemo(() => new Set(list.map((l) => l.ex)), [list]);
   return {
     list,
-    withPrs,
-    add: (e: Omit<PrEntry, "at" | "created">) => {
+    /** Exercises with at least one log (the library's Logged filter). */
+    logged,
+    add: (e: Omit<LogEntry, "at" | "created">) => {
       const id = newId();
-      updateStored(PRS_KEY, (cur) => addEntry(cur, id, e, Date.now()));
+      updateStored(LOGS_KEY, (cur) => addLog(cur, id, e, Date.now()));
       return id;
     },
-    edit: (id: string, patch: Partial<Omit<PrEntry, "at" | "created" | "ex">>) => updateStored(PRS_KEY, (cur) => editEntry(cur, id, patch, Date.now())),
-    remove: (id: string) => updateStored(PRS_KEY, (cur) => deleteEntry(cur, id, Date.now())),
-    restore: (id: string, before: PrEntry) => updateStored(PRS_KEY, (cur) => restoreEntry(cur, id, before, Date.now())),
+    edit: (id: string, patch: Partial<Omit<LogEntry, "at" | "created" | "ex">>) => updateStored(LOGS_KEY, (cur) => editLog(cur, id, patch, Date.now())),
+    remove: (id: string) => updateStored(LOGS_KEY, (cur) => deleteLog(cur, id, Date.now())),
+    restore: (id: string, before: LogEntry) => updateStored(LOGS_KEY, (cur) => restoreLog(cur, id, before, Date.now())),
   };
+}
+
+/**
+ * Moves hand-entered PRs (`fitness:prs`) into logs once (logModel.migratePrs: deterministic, never over
+ * a log or its delete marker); runs whenever either key changes and writes only when something is new.
+ */
+export function useLogMigration() {
+  const [prs] = useStored<unknown>(PRS_KEY);
+  const [logs] = useStored<unknown>(LOGS_KEY);
+  useEffect(() => {
+    if (prs && migratePrs(logs, prs)) updateStored(LOGS_KEY, (cur) => migratePrs(cur, prs) ?? cur);
+  }, [prs, logs]);
 }
 
 // ---------- gym days ----------
@@ -107,6 +109,7 @@ export function useGym() {
     set: (date: string, answer: Answer | undefined) => updateStored(GYM_KEY, (cur) => setAnswer(cur, date, answer, Date.now())),
     logged: (date: string) => updateStored(GYM_KEY, (cur) => markLogged(cur, date, Date.now())),
     unlogged: (date: string) => updateStored(GYM_KEY, (cur) => markUnlogged(cur, date, Date.now())),
+    finish: (date: string) => updateStored(GYM_KEY, (cur) => setFinished(cur, date, Date.now())),
   };
 }
 

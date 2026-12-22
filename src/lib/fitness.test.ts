@@ -4,33 +4,24 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   addEntry,
-  best,
-  cleanValues,
   deleteEntry,
   editEntry,
   entries,
-  exercisesWithPrs,
   formatTime,
   formatValues,
   formatWeight,
-  fromKg,
   kindFor,
   KG_PER_LB,
-  latestPr,
   mergeItems,
-  newestFirst,
   parseTime,
-  prIds,
   readFitnessSettings,
   restoreEntry,
   savedIds,
   setKind,
   setSaved,
   shortDay,
-  spokenValues,
   toKg,
   TOMBSTONE_MS,
-  trend,
   weightNumber,
   type PrEntry,
 } from "./fitnessModel.ts";
@@ -55,59 +46,11 @@ const W = (date: string, pounds: number, reps: number, ex = "bench"): Omit<PrEnt
 
 describe("settings", () => {
   it("defaults to 3 visits a week in lb, and ignores bad values", () => {
-    assert.deepEqual(readFitnessSettings(null), { v: 1, goal: 3, unit: "lb" });
-    assert.deepEqual(readFitnessSettings({ goal: 5, unit: "kg" }), { v: 1, goal: 5, unit: "kg" });
-    assert.deepEqual(readFitnessSettings({ goal: 9, unit: "stone" }), { v: 1, goal: 3, unit: "lb" });
+    const base = { distance: "km", detail: "simple", rest: 0 };
+    assert.deepEqual(readFitnessSettings(null), { v: 1, goal: 3, unit: "lb", ...base });
+    assert.deepEqual(readFitnessSettings({ goal: 5, unit: "kg" }), { v: 1, goal: 5, unit: "kg", ...base });
+    assert.deepEqual(readFitnessSettings({ goal: 9, unit: "stone" }), { v: 1, goal: 3, unit: "lb", ...base });
     assert.equal(readFitnessSettings({ goal: 0 }).goal, 0); // Off
-  });
-});
-
-describe("best and New PR", () => {
-  it("weight: heaviest wins; equal weight with more reps also counts; an exact tie doesn't", () => {
-    const { m } = log(W("2026-12-01", 175, 5), W("2026-12-03", 185, 5), W("2026-12-05", 185, 3), W("2026-12-08", 185, 6), W("2026-12-10", 185, 6));
-    const list = entries(m);
-    assert.deepEqual([...prIds(list)].sort(), ["e1", "e2", "e4"]);
-    assert.equal(best(list, "weight")?.id, "e4"); // the first to reach 185 × 6
-    assert.equal(latestPr(list)?.id, "e4");
-  });
-  it("reps: most reps; time: longest", () => {
-    const { m } = log(
-      { ex: "pushup", kind: "reps", reps: 20, date: "2026-12-01" },
-      { ex: "pushup", kind: "reps", reps: 25, date: "2026-12-02" },
-      { ex: "pushup", kind: "reps", reps: 25, date: "2026-12-03" },
-      { ex: "plank", kind: "time", sec: 90, date: "2026-12-02" },
-      { ex: "plank", kind: "time", sec: 60, date: "2026-12-04" },
-      { ex: "plank", kind: "time", sec: 95, date: "2026-12-06" },
-    );
-    const list = entries(m);
-    assert.deepEqual([...prIds(list)].sort(), ["e1", "e2", "e4", "e6"]);
-    assert.equal(best(entries(m, "pushup"), "reps")?.id, "e2");
-    assert.equal(best(entries(m, "plank"), "time")?.sec, 95);
-    assert.equal(latestPr(list)?.id, "e6");
-  });
-  it("is judged by the day done, so a PR logged late for an earlier day still compares in order", () => {
-    const { m } = log(W("2026-12-10", 200, 1), W("2026-12-05", 190, 1));
-    assert.deepEqual([...prIds(entries(m))].sort(), ["e1", "e2"]); // Dec 5 came first, then Dec 10 beat it
-    const { m: m2 } = log(W("2026-12-05", 200, 1), W("2026-12-10", 190, 1));
-    assert.deepEqual([...prIds(entries(m2))], ["e1"]);
-  });
-  it("keeps records per exercise and per kind", () => {
-    const { m } = log(W("2026-12-01", 300, 1, "squat"), W("2026-12-02", 100, 1, "bench"), { ex: "bench", kind: "reps", reps: 10, date: "2026-12-03" });
-    assert.deepEqual([...prIds(entries(m))].sort(), ["e1", "e2", "e3"]);
-    assert.deepEqual([...exercisesWithPrs(m)].sort(), ["bench", "squat"]);
-  });
-  it("draws a trend only from 3 entries of the kind, oldest first", () => {
-    const { m } = log(W("2026-12-03", 185, 5), W("2026-12-01", 175, 5));
-    assert.equal(trend(entries(m), "weight"), null);
-    const { m: m3 } = log(W("2026-12-03", 185, 5), W("2026-12-01", 175, 5), W("2026-12-05", 180, 5));
-    assert.deepEqual(trend(entries(m3), "weight")?.map((kg) => Math.round(fromKg(kg, "lb"))), [175, 185, 180]);
-    assert.deepEqual(newestFirst(entries(m3)).map((e) => e.date), ["2026-12-05", "2026-12-03", "2026-12-01"]);
-  });
-  it("rejects empty or zero values", () => {
-    assert.equal(cleanValues({ kind: "weight", kg: 50 }), null);
-    assert.equal(cleanValues({ kind: "reps", reps: 0 }), null);
-    assert.deepEqual(cleanValues({ kind: "reps", reps: 12.4 }), { kind: "reps", reps: 12 });
-    assert.deepEqual(cleanValues({ kind: "time", sec: 90 }), { kind: "time", sec: 90 });
   });
 });
 
@@ -134,11 +77,7 @@ describe("units", () => {
     for (let n = 1; n <= 1000; n += 0.5) assert.equal(weightNumber(toKg(n, "lb"), "lb"), String(n));
     for (let n = 1; n <= 500; n += 0.5) assert.equal(weightNumber(toKg(n, "kg"), "kg"), String(n));
   });
-  it("compares the stored kg, so 100 kg beats 220 lb (99.8 kg)", () => {
-    const { m } = log(W("2026-12-01", 220, 1), { ex: "bench", kind: "weight", kg: 100, reps: 1, date: "2026-12-02" });
-    assert.deepEqual([...prIds(entries(m))].sort(), ["e1", "e2"]);
-  });
-  it("formats and reads times and spoken values", () => {
+  it("formats and reads times", () => {
     assert.equal(formatTime(45), "45 s");
     assert.equal(formatTime(90), "1:30");
     assert.equal(formatTime(3725), "1:02:05");
@@ -147,8 +86,6 @@ describe("units", () => {
     assert.equal(parseTime("1:02:05"), 3725);
     assert.equal(parseTime("1:75"), null);
     assert.equal(parseTime("abc"), null);
-    assert.equal(spokenValues({ kind: "weight", kg: lb(185), reps: 5 }, "lb"), "185 pounds for 5 reps");
-    assert.equal(spokenValues({ kind: "time", sec: 90 }, "lb"), "1 minute 30 seconds");
     assert.equal(formatValues({ kind: "reps", reps: 1 }, "kg"), "1 rep");
   });
 });

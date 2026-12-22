@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { CloseIcon, DumbbellIcon } from "@/components/icons";
-import { useGym, useGymMigration } from "@/lib/fitness";
+import { useGym, useGymMigration, useLogMigration } from "@/lib/fitness";
 import {
   answerOn,
   DEFAULT_GYM_REMINDERS,
@@ -27,11 +27,12 @@ import { GymAnswer } from "./GymAnswer";
  * reminder day, past the time in the profile zone, today unanswered or still Going), a banner at the top
  * of the dashboard asks "Gym today?" (or "Did you make it?") with the answers, and it's added to the
  * notification centre once per day (the same id on every device). X closes it on every device (synced
- * `alerts:fitness`). Also runs the one-time move of old check-in gym answers, so that happens with the
- * Fitness widget hidden too.
+ * `alerts:fitness`). Also runs the one-time moves (old check-in gym answers, hand-entered PRs into logs),
+ * so they happen with the Fitness widget hidden too.
  */
 export function GymAlert() {
   useGymMigration();
+  useLogMigration();
   const now = useNow();
   const tz = useTimeZone();
   const zone = tz.settings?.zone ?? tz.device ?? null;
