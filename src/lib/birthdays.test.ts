@@ -7,6 +7,7 @@ import {
   ageNow,
   applyImport,
   birthdayIn,
+  cardPicks,
   cardSections,
   deletePerson,
   dismissBirthdays,
@@ -299,6 +300,28 @@ describe("the card", () => {
     assert.deepEqual(dec.upcoming.slice(0, 2).map((x) => [x.person.name, x.date]), [["Ana", "2026-12-30"], ["Ben", "2027-01-02"]]);
     assert.deepEqual(dec.recent.map((x) => x.person.name), ["Cy"]);
   });
+  const names = (xs: { person: { name: string } }[]) => xs.map((x) => x.person.name);
+  it("the card shows at most 4: today's, then 1 recent, then coming up (across New Year)", () => {
+    // Jan 1: Ana and Cy recent (Ana most recent), Ben, Di, Flo, Ed coming up.
+    const p = cardPicks(cardSections(people, "2027-01-01"));
+    assert.deepEqual([names(p.today), names(p.recent), names(p.upcoming), p.moreToday], [[], ["Ana"], ["Ben", "Di", "Flo"], 0]);
+    // One today (Jan 2): today, the most recent one, then two coming up.
+    const withToday = cardPicks(cardSections([...people, person("g", "Gus", 1, 2)], "2027-01-02"));
+    assert.deepEqual([names(withToday.today), names(withToday.recent), names(withToday.upcoming)], [["Ben", "Gus"], ["Ana"], ["Di"]]);
+    // Nothing recent: 4 coming up.
+    assert.deepEqual(names(cardPicks(cardSections(people, "2026-12-19")).upcoming), ["Ed", "Cy", "Ana", "Ben"]);
+  });
+  it("more than 4 today: 4 shown (favourites first) and the rest counted", () => {
+    const six = ["Uma", "Vic", "Wes", "Xan", "Yul", "Zed"].map((n, i) => person(`t${i}`, n, 3, 5, undefined, n === "Zed"));
+    const p = cardPicks(cardSections([...six, person("r", "Rae", 3, 4), person("n", "Nia", 3, 9)], "2027-03-05"));
+    assert.deepEqual([names(p.today), p.moreToday, p.recent.length, p.upcoming.length], [["Zed", "Uma", "Vic", "Wes"], 2, 0, 0]);
+    // Exactly 4 today: no recent, no coming up, nothing more.
+    const four = cardPicks(cardSections([...six.slice(0, 4), person("r", "Rae", 3, 4)], "2027-03-05"));
+    assert.deepEqual([four.today.length, four.moreToday, four.recent.length, four.upcoming.length], [4, 0, 0, 0]);
+    // 3 today: room for one more, the most recent.
+    const three = cardPicks(cardSections([...six.slice(0, 3), person("r", "Rae", 3, 4), person("n", "Nia", 3, 9)], "2027-03-05"));
+    assert.deepEqual([names(three.recent), names(three.upcoming)], [["Rae"], []]);
+  });
   it("Feb 29 shows on Feb 28 in other years: today, and not in upcoming twice", () => {
     const leap = [person("l", "Leah", 2, 29, 2000)];
     assert.equal(cardSections(leap, "2027-02-28").today.length, 1);
@@ -311,6 +334,7 @@ describe("the card", () => {
   });
 });
 
+const setFavPeople = (ps: PersonWithId[], id: string) => ps.map((p) => (p.id === id ? { ...p, fav: true } : p));
 describe("the list", () => {
   const people = [person("1", "zoe", 3, 1), person("2", "Ánna", 12, 20, 1980, true), person("3", "Bo", 12, 18)];
   it("sorts by next birthday or name", () => {
@@ -320,6 +344,26 @@ describe("the list", () => {
   it("search (accents ignored) and favourites", () => {
     assert.deepEqual(filterPeople(people, "anna", false).map((p) => p.id), ["2"]);
     assert.deepEqual(filterPeople(people, "", true).map((p) => p.id), ["2"]);
+  });
+  it("unstarring under the Favourites filter keeps the row while it's kept, and only with the filter", () => {
+    const unstarred = people.map((p) => (p.id === "2" ? { ...p, fav: false } : p));
+    assert.deepEqual(filterPeople(unstarred, "", true).map((p) => p.id), []);
+    assert.deepEqual(filterPeople(unstarred, "", true, new Set(["2"])).map((p) => p.id), ["2"]);
+    // Search still applies to kept rows; without the filter everyone shows anyway.
+    assert.deepEqual(filterPeople(unstarred, "bo", true, new Set(["2"])).map((p) => p.id), []);
+    assert.equal(filterPeople(unstarred, "", false, new Set(["2"])).length, people.length);
+    // Undo stars them again: listed with or without the kept set.
+    assert.deepEqual(filterPeople(setFavPeople(unstarred, "2"), "", true).map((p) => p.id), ["2"]);
+  });
+  it("starring writes the person with a newer time, so it wins the per-person merge (sync)", () => {
+    const base = addPerson(undefined, "p1", { name: "Alex Example", birthday: { month: 12, day: 17 }, phones: [] }, 1000);
+    const mac = setFavourite(base, "p1", true, 2000);
+    // The phone still has the old copy: merging either way keeps the star.
+    assert.equal(listPeople(mergeItems(mac, base))[0].fav, true);
+    assert.equal(listPeople(mergeItems(base, mac))[0].fav, true);
+    // Unstarred later on the phone: that wins on both.
+    const phone = setFavourite(mergeItems(base, mac), "p1", false, 3000);
+    assert.ok(!listPeople(mergeItems(mac, phone))[0].fav);
   });
 });
 

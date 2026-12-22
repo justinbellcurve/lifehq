@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, type RefObject } from "react";
-import { CakeIcon, MessageIcon, PencilIcon, PlusIcon, SearchIcon, StarIcon, TrashIcon, UploadIcon } from "@/components/icons";
+import { BellIcon, CakeIcon, MessageIcon, PencilIcon, PlusIcon, SearchIcon, StarIcon, TrashIcon, UploadIcon } from "@/components/icons";
 import { SlidePanel, type SubView } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
-import { ageNow, daysUntil, filterPeople, longBirthday, nextBirthday, ordinal, relDays, shortDate, sortPeople, type PersonWithId, type SortBy } from "@/lib/birthdayModel";
+import { openMenuAt } from "@/components/menu/menuNav";
+import { ageNow, BIRTHDAY_NOTIFY_KEY, daysUntil, filterPeople, longBirthday, nextBirthday, ordinal, readBirthdayNotify, relDays, shortDate, sortPeople, type PersonWithId, type SortBy } from "@/lib/birthdayModel";
 import { usePeople } from "@/lib/birthdays";
+import { useStored } from "@/lib/store";
 import { ContactOptions } from "./ContactOptions";
 import { ImportView } from "./ImportView";
 import { PersonForm } from "./PersonForm";
@@ -35,6 +37,13 @@ export function BirthdaysPanel({
   const push = (l: Level) => setStack((s) => [...s, l]);
   const pop = () => setStack((s) => s.slice(0, -1));
   const thisYear = +today.slice(0, 4);
+  // The list's search, sort, filter and kept rows start afresh each time the panel opens.
+  const [opens, setOpens] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpens((n) => n + 1);
+  }
 
   const sub: SubView[] = [];
   for (const l of stack) {
@@ -134,7 +143,26 @@ export function BirthdaysPanel({
       sub={sub.length ? sub : null}
       onBack={pop}
     >
-      <PeopleList people={people.list} today={today} onOpen={(id) => setStack(() => [{ kind: "person", id }])} onAdd={() => setStack(() => [{ kind: "add" }])} onImport={() => setStack(() => [{ kind: "import" }])} />
+      <PeopleList
+        key={opens}
+        people={people.list}
+        today={today}
+        onOpen={(id) => setStack(() => [{ kind: "person", id }])}
+        onAdd={() => setStack(() => [{ kind: "add" }])}
+        onImport={() => setStack(() => [{ kind: "import" }])}
+        onStar={(p, filtered) => {
+          people.setFav(p.id, !p.fav);
+          // Unstarred under the Favourites filter: the row stays (PeopleList keeps it), and Undo stars it again.
+          if (p.fav && filtered) say(`Removed ${p.name} from favourites`, () => people.setFav(p.id, true));
+        }}
+        onNotifySettings={() => {
+          // One panel at a time: close this one, then open the widget's Notifications section; focus returns to what opened Birthdays.
+          const el = returnFocusRef.current;
+          onClose();
+          setToast(null);
+          setTimeout(() => openMenuAt("widgets", el, { id: "birthdays", section: "notifications" }), 0);
+        }}
+      />
       {toast && <Toast id={toast.id} message={toast.message} actionLabel={toast.undo ? "Undo" : undefined} onAction={toast.undo} onDismiss={() => setToast(null)} />}
     </SlidePanel>
   );
@@ -145,11 +173,35 @@ function when(p: PersonWithId, today: string) {
   return `${shortDate(nextBirthday(p.birthday, today))} · ${relDays(days)}`;
 }
 
-function PeopleList({ people, today, onOpen, onAdd, onImport }: { people: PersonWithId[]; today: string; onOpen: (id: string) => void; onAdd: () => void; onImport: () => void }) {
+function PeopleList({
+  people,
+  today,
+  onOpen,
+  onAdd,
+  onImport,
+  onStar,
+  onNotifySettings,
+}: {
+  people: PersonWithId[];
+  today: string;
+  onOpen: (id: string) => void;
+  onAdd: () => void;
+  onImport: () => void;
+  onStar: (p: PersonWithId, filtered: boolean) => void;
+  onNotifySettings: () => void;
+}) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortBy>("next");
   const [favs, setFavs] = useState(false);
-  const shown = sortPeople(filterPeople(people, query, favs), sort, today);
+  /** Unstarred while the Favourites filter is on: still listed until the filter is turned off. */
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+  const [rawNotify] = useStored(BIRTHDAY_NOTIFY_KEY);
+  const notifyOn = readBirthdayNotify(rawNotify).favourites.on;
+  const shown = sortPeople(filterPeople(people, query, favs, kept), sort, today);
+  const star = (p: PersonWithId) => {
+    if (p.fav && favs) setKept((k) => new Set(k).add(p.id));
+    onStar(p, favs);
+  };
   return (
     <div className="grid gap-4 px-2 pb-6" data-people>
       <div className="flex flex-wrap gap-2">
@@ -174,29 +226,55 @@ function PeopleList({ people, today, onOpen, onAdd, onImport }: { people: Person
                 </button>
               ))}
             </div>
-            <button type="button" className="btn inline-flex min-h-11 items-center gap-1.5" aria-pressed={favs} onClick={() => setFavs((f) => !f)} data-fav-filter>
+            <button
+              type="button"
+              className="btn inline-flex min-h-11 items-center gap-1.5"
+              aria-pressed={favs}
+              onClick={() => {
+                setFavs((f) => !f);
+                setKept(new Set());
+              }}
+              data-fav-filter
+            >
               <StarIcon width={16} height={16} fill={favs ? "currentColor" : "none"} aria-hidden="true" /> Favourites
             </button>
           </div>
           <p className="text-sm text-muted" aria-live="polite">
             {shown.length === people.length ? `${people.length} ${people.length === 1 ? "person" : "people"}` : `${shown.length} of ${people.length}`}
           </p>
+          {!notifyOn && (
+            <button
+              type="button"
+              className="-my-2 inline-flex min-h-11 w-fit cursor-pointer items-center gap-1.5 text-left text-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
+              onClick={onNotifySettings}
+              data-notify-hint
+            >
+              <BellIcon width={16} height={16} aria-hidden="true" className="shrink-0" /> Turn on notifications for favourites
+            </button>
+          )}
           <ul className="grid gap-1">
             {shown.map((p) => (
-              <li key={p.id}>
-                <button type="button" className="menu-row" onClick={() => onOpen(p.id)} data-person={p.id}>
+              <li key={p.id} className="flex items-center gap-1">
+                <button type="button" className="menu-row min-w-0 flex-1" onClick={() => onOpen(p.id)} data-person={p.id}>
                   <span className="grid min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <span className="break-words">{p.name}</span>
-                      {p.fav && <StarIcon width={14} height={14} fill="currentColor" className="shrink-0 text-sun" aria-label="Favourite" role="img" />}
-                    </span>
+                    <span className="font-medium break-words">{p.name}</span>
                     <span className="text-sm text-muted">{when(p, today)}</span>
                   </span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-pressed={!!p.fav}
+                  aria-label={`${p.fav ? "Unfavourite" : "Favourite"} ${p.name}`}
+                  onClick={() => star(p)}
+                  data-row-star={p.id}
+                >
+                  <StarIcon width={20} height={20} fill={p.fav ? "currentColor" : "none"} className={p.fav ? "text-sun" : undefined} aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ul>
-          {!shown.length && <p className="px-2 text-sm text-muted">{favs && !query ? "No favourites yet. Open someone and tap the star." : "No one matches."}</p>}
+          {!shown.length && <p className="px-2 text-sm text-muted">{favs && !query ? "No favourites yet. Tap the star beside someone." : "No one matches."}</p>}
         </>
       )}
       {!people.length && <p className="text-sm text-muted">No birthdays yet. Import them from your contacts, or add one by hand.</p>}

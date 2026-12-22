@@ -190,6 +190,20 @@ export function cardSections(people: readonly PersonWithId[], today: string, upc
   return { today: todays, recent, upcoming: next.slice(0, upcoming) };
 }
 
+/** The card shows at most this many people. */
+export const CARD_MAX = 4;
+
+/**
+ * What the card shows, at most `max` people: today's first (the rest counted in `moreToday`), then the most
+ * recent of Recently (at most one), then Coming up for what's left.
+ */
+export function cardPicks(s: ReturnType<typeof cardSections>, max = CARD_MAX) {
+  const today = s.today.slice(0, max);
+  const recent = s.recent.slice(0, Math.min(1, max - today.length));
+  const upcoming = s.upcoming.slice(0, max - today.length - recent.length);
+  return { today, moreToday: s.today.length - today.length, recent, upcoming };
+}
+
 // ---------- the list ----------
 
 export type SortBy = "next" | "name";
@@ -197,9 +211,10 @@ export function sortPeople(people: readonly PersonWithId[], by: SortBy, today: s
   const name = (a: PersonWithId, b: PersonWithId) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id);
   return [...people].sort(by === "name" ? name : (a, b) => daysUntil(a.birthday, today) - daysUntil(b.birthday, today) || name(a, b));
 }
-export function filterPeople(people: readonly PersonWithId[], query: string, favouritesOnly: boolean): PersonWithId[] {
+/** `keep`: people unstarred while the Favourites filter is on stay listed until it's turned off. */
+export function filterPeople(people: readonly PersonWithId[], query: string, favouritesOnly: boolean, keep?: ReadonlySet<string>): PersonWithId[] {
   const words = foldName(query).split(" ").filter(Boolean);
-  return people.filter((p) => (!favouritesOnly || p.fav) && words.every((w) => foldName(p.name).includes(w)));
+  return people.filter((p) => (!favouritesOnly || p.fav || !!keep?.has(p.id)) && words.every((w) => foldName(p.name).includes(w)));
 }
 
 // ---------- edits (local writes) ----------

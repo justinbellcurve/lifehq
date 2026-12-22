@@ -498,10 +498,15 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   added" / "Update" otherwise. Matching: UID, else name (case, accents and spaces ignored) + month-day; an imported
   person's id is a hash of the same, so two devices importing one file never duplicate; a re-import never touches
   `edited` fields, the favourite or the note. The import screen says where to export from (Mac, iCloud, Google,
-  Outlook). Card: today ("Today is Alex's 30th birthday!", the ordinal only with a year; "Send them a message" when
-  there's a phone), Recently (last 7 days) and Coming up (next 4), each person once, favourites starred; "View
-  birthdays" and Add. Empty: the full scene, Import contacts and Add a birthday. Panel (`BirthdaysPanel`, shared by
-  the card and the banner): search, sort by next birthday or name, Favourites; a person (date, age, days until,
+  Outlook). Card: at most 4 people (`cardPicks`, `CARD_MAX`): today's first ("Today is Alex's 30th birthday!", the
+  ordinal only with a year; "Send them a message" when there's a phone; favourites first, more than 4 → "+2 more
+  today", opening the list), then at most 1 from Recently (last 7 days, the most recent), then Coming up for the rest;
+  each person once, favourites starred, a heading only when its section has someone; "View birthdays" and Add. Empty: the full scene, Import contacts and Add a birthday. Panel (`BirthdaysPanel`, shared by
+  the card and the banner): search, sort by next birthday or name, Favourites; a star on every row (44px, `aria-pressed`, "Favourite
+  Alex" / "Unfavourite Alex", filled `text-sun` or outline; toggles at once, never opens the person or moves the
+  row; unstarred under the Favourites filter, the row stays until the filter is turned off (`filterPeople`'s `keep`),
+  with Undo); while "Notify me on favourites' birthdays" is off, a hint above the list, "Turn on notifications for
+  favourites", closes the panel and opens that section; a person (date, age, days until,
   star, contact options, Edit, Delete with Undo); Add / Edit (`PersonForm`, inline errors); "Message <name>"
   (`ContactOptions`: per number "Send a text", an `sms:` link with "Happy birthday!" filled in, `&body=` on Apple
   devices, `?body=` elsewhere, and Copy number; Send an email, `mailto:`). Notifications section

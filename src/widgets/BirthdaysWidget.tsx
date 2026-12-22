@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { MessageIcon, PlusIcon, StarIcon, UploadIcon } from "@/components/icons";
-import { cardSections, ageOn, relDays, shortDate, todayLine, type Dated } from "@/lib/birthdayModel";
+import { cardPicks, cardSections, ageOn, relDays, shortDate, todayLine, type Dated } from "@/lib/birthdayModel";
 import { useBirthdayToday, usePeople } from "@/lib/birthdays";
 import { BirthdayScene } from "./birthdays/BirthdayScene";
 import { BirthdaysPanel, type Level } from "./birthdays/BirthdaysPanel";
@@ -31,9 +31,11 @@ export function BirthdaysWidget() {
   const [open, setOpen] = useState(false);
   const [stack, setStack] = useState<Level[]>([]);
   const opener = useRef<HTMLElement | null>(null);
-  const s = today ? cardSections(people.list, today) : null;
+  const all = today ? cardSections(people.list, today) : null;
+  // At most CARD_MAX people: today's, one recent, then coming up. "View birthdays" has everyone.
+  const s = all && cardPicks(all);
 
-  const first = s?.today[0] ?? s?.upcoming[0];
+  const first = all?.today[0] ?? all?.upcoming[0];
   useTileSummary(
     !today ? null : !s?.today.length ? (first ? `${first.person.name} · ${shortDate(first.date)}, ${relDays(first.days)}` : "No birthdays yet") : todayLine(s.today[0].person, today),
   );
@@ -133,6 +135,17 @@ export function BirthdaysWidget() {
             )}
           </div>
         ))}
+        {s && s.moreToday > 0 && (
+          <button
+            type="button"
+            className="-mt-2 -mb-1 min-h-11 w-fit cursor-pointer rounded-lg text-left text-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
+            aria-haspopup="dialog"
+            onClick={(e) => go(e.currentTarget)}
+            data-more-today
+          >
+            +{s.moreToday} more today
+          </button>
+        )}
         {s && s.recent.length > 0 && (
           <section aria-labelledby="bday-recent" className="grid gap-1">
             <h3 id="bday-recent" className="label">
