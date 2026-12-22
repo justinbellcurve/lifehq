@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CHECKIN_PREFIX, readDay, type Day } from "./checkinModel";
 import { toExercise, type Exercise, type RawExercise, type RecordKind } from "./exerciseMap";
 import {
   addEntry,
@@ -20,7 +21,8 @@ import {
   type FitnessSettings,
   type PrEntry,
 } from "./fitnessModel";
-import { updateStored, useStored } from "./store";
+import { GYM_KEY, markLogged, markUnlogged, migrateGym, setAnswer, type Answer } from "./gymModel";
+import { readStored, updateStored, useStored, useStoredPrefix } from "./store";
 
 // ---------- the exercise library (public domain data, loaded only when needed) ----------
 
@@ -93,4 +95,36 @@ export function usePrs() {
     remove: (id: string) => updateStored(PRS_KEY, (cur) => deleteEntry(cur, id, Date.now())),
     restore: (id: string, before: PrEntry) => updateStored(PRS_KEY, (cur) => restoreEntry(cur, id, before, Date.now())),
   };
+}
+
+// ---------- gym days ----------
+
+export function useGym() {
+  const [raw] = useStored<unknown>(GYM_KEY);
+  return {
+    raw,
+    /** By hand (undefined clears). */
+    set: (date: string, answer: Answer | undefined) => updateStored(GYM_KEY, (cur) => setAnswer(cur, date, answer, Date.now())),
+    logged: (date: string) => updateStored(GYM_KEY, (cur) => markLogged(cur, date, Date.now())),
+    unlogged: (date: string) => updateStored(GYM_KEY, (cur) => markUnlogged(cur, date, Date.now())),
+  };
+}
+
+/**
+ * Moves old check-in gym answers into `fitness:gym` (gymModel.migrateGym): deterministic and never over
+ * a day Fitness has, so it runs whenever check-ins change (a later pull brings more) and writes only
+ * when something is new. Mounted at the dashboard level, so it runs with the widget hidden too.
+ */
+export function useGymMigration() {
+  const raw = useStoredPrefix<unknown>(CHECKIN_PREFIX);
+  useEffect(() => {
+    const days: Record<string, Day> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const date = k.slice(CHECKIN_PREFIX.length);
+      const d = readDay(v, date);
+      if (d?.evening?.gym) days[date] = d;
+    }
+    if (!Object.keys(days).length) return;
+    if (migrateGym(readStored(GYM_KEY), days)) updateStored(GYM_KEY, (c) => migrateGym(c, days) ?? c);
+  }, [raw]);
 }

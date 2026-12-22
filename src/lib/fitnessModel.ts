@@ -1,9 +1,9 @@
 /*
- * The Fitness widget's data and rules: settings, saved exercises, personal records, units and the gym
- * week from check-ins. Pure (tested in fitness.test.ts).
+ * The Fitness widget's data and rules: settings, saved exercises, personal records and units (gym days
+ * are in gymModel.ts). Pure (tested in fitness.test.ts).
  *
  * Synced keys:
- *   fitness          { v: 1, goal: 3, unit: "lb" | "kg" }                     last write wins
+ *   fitness          { v: 1, goal: 0–7 (0 = Off), unit: "lb" | "kg" }         last write wins
  *   fitness:saved    { v: 1, items: { [exerciseId]: { on, at } } }            merged per item
  *   fitness:types    { v: 1, items: { [exerciseId]: { kind, at } } }          merged per item
  *   fitness:prs      { v: 1, items: { [entryId]: PrEntry } }                  merged per item
@@ -12,9 +12,8 @@
  * a device that was offline for months can't bring the entry back.
  * Weights are stored in kg, exactly (lb × 0.45359237, never rounded); only the display rounds.
  */
-import type { Day } from "./checkinModel.ts";
 import type { RecordKind } from "./exerciseMap.ts";
-import { addDays, daysFrom, weekdayOf } from "./zoneTime.ts";
+import { daysFrom } from "./zoneTime.ts";
 
 // ---------- settings ----------
 
@@ -29,7 +28,8 @@ export const DEFAULT_FITNESS: FitnessSettings = { v: 1, goal: 3, unit: "lb" };
 
 export function readFitnessSettings(raw: unknown): FitnessSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<FitnessSettings>;
-  const goal = typeof r.goal === "number" && r.goal >= 1 && r.goal <= 7 ? Math.round(r.goal) : DEFAULT_FITNESS.goal;
+  // Gym days per week: 1–7, or 0 = Off (no goal, just the count).
+  const goal = typeof r.goal === "number" && r.goal >= 0 && r.goal <= 7 ? Math.round(r.goal) : DEFAULT_FITNESS.goal;
   return { v: 1, goal, unit: r.unit === "kg" ? "kg" : "lb" };
 }
 
@@ -253,28 +253,7 @@ export function spokenValues(v: PrValues, unit: Unit): string {
   return [m && `${m} minute${m === 1 ? "" : "s"}`, s % 60 && `${s % 60} second${s % 60 === 1 ? "" : "s"}`].filter(Boolean).join(" ");
 }
 
-// ---------- the gym week, from check-ins ----------
-
-export interface GymDay {
-  date: string;
-  went: boolean;
-  today: boolean;
-  future: boolean;
-}
-
-/** Monday to Sunday of today's week: a day counts when its check-in says "Went" (older check-ins too). */
-export function gymWeek(days: Record<string, Day | null | undefined>, today: string): { days: GymDay[]; count: number } {
-  const monday = addDays(today, -((weekdayOf(today) + 6) % 7));
-  const out: GymDay[] = [];
-  for (let i = 0; i < 7; i++) {
-    const date = addDays(monday, i);
-    out.push({ date, went: days[date]?.evening?.gym === "went", today: date === today, future: daysFrom(today, date) > 0 });
-  }
-  return { days: out, count: out.filter((d) => d.went).length };
-}
-
-/** Whether any check-in ever said "Went". */
-export const everWent = (days: Record<string, Day | null | undefined>) => Object.values(days).some((d) => d?.evening?.gym === "went");
+// ---------- dates ----------
 
 /** "Tue" within the last 6 days, else "Dec 3" (or "Dec 3, 2025" in another year). */
 export function shortDay(date: string, today: string): string {

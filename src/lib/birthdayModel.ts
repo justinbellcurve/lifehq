@@ -14,7 +14,7 @@
  */
 import { readItems, type Items, type Stamped } from "./itemMap.ts";
 import type { Birthday, ContactCard, Phone } from "./vcard.ts";
-import { addDays, daysFrom, offsetIn, wallIn } from "./zoneTime.ts";
+import { addDays, daysFrom, instantAt, wallIn } from "./zoneTime.ts";
 
 export const BIRTHDAYS_PREFIX = "birthdays:";
 export const PEOPLE_KEY = "birthdays:people";
@@ -405,13 +405,7 @@ export const ALERT_HOUR = 8;
 /** The alert (and notification) id for a person's birthday on a date: once per person per year. */
 export const birthdayAlertId = (personId: string, date: string) => `birthday:${personId}:${date.slice(0, 4)}`;
 
-/** The instant a wall time on `date` happens in `zone` (8:00 a.m. on the birthday, for the notification's time). */
-export function instantAt(date: string, hour: number, zone: string): number {
-  const [y, m, d] = date.split("-").map(Number);
-  const guess = Date.UTC(y, m - 1, d, hour);
-  const first = guess - offsetIn(guess, zone) * 60_000;
-  return guess - offsetIn(first, zone) * 60_000;
-}
+export { instantAt } from "./zoneTime.ts";
 
 export interface BirthdayAlert {
   id: string;

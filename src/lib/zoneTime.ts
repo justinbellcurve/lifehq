@@ -93,6 +93,14 @@ export function dayOfWall(w: Wall): string {
 /** The LifeHQ day at instant `ms` in `zone`. */
 export const dayIn = (ms: number, zone: string) => dayOfWall(wallIn(ms, zone));
 
+/** The instant a wall time (`hour`:`minute`) on calendar date `date` happens in `zone`. */
+export function instantAt(date: string, hour: number, zone: string, minute = 0): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const guess = Date.UTC(y, m - 1, d, hour, minute);
+  const first = guess - offsetIn(guess, zone) * 60_000;
+  return guess - offsetIn(first, zone) * 60_000;
+}
+
 /** Minutes since the LifeHQ day began (3:00 a.m. = 0, 2:59 a.m. the next morning = 1439). */
 export function minutesIntoDay(hour: number, minute: number): number {
   return (((hour - DAY_END_HOUR) * 60 + minute) % 1440 + 1440) % 1440;

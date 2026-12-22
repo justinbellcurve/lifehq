@@ -388,7 +388,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   `src/lib/checkinModel.ts`, tested in `checkin.test.ts`): one synced key per day, `checkin:<YYYY-MM-DD>`, the LifeHQ
   day on the device that saved it (its own zone, never the profile's: kept on Toronto in Madrid, 8 a.m. there is 2 a.m.
   in Toronto); a day ends at 3:00 a.m. `{ v: 2, morning?: { at, priorities: [{ id, text, done?: { done, at } }] },
-  evening?: { at, mood?, energy?, gym?: went|rest|skipped, line?, gotDone? } }`. Older `{ mood, energy, gym, top3,
+  evening?: { at, mood?, energy?, line?, gotDone? } }` (gym days are Fitness's: an old `gym` stays in the row as stored,
+  read by nothing but Fitness's one-time move, and closing out again keeps it). Older `{ mood, energy, gym, top3,
   savedAt }` read as both parts (`readDay`), rewritten only when that day is edited (`editable`); their top 3 are never
   offered again or counted as finished. `mergeCheckIn`: newer morning, newer evening, per priority the newer tick.
   Card states (`cardPhase`): morning ("What matters today?", up to three, "Left from yesterday … Add to today", never
@@ -398,7 +399,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   `weekNumbers` Monday to today, Edit, See history). It holds its day and evening/not while a text field has focus or
   there's unsaved morning text. "Finish yesterday" when yesterday was set but not closed. Streak: 14 suns (top half
   set, bottom closed, today underlined; a day counts with either half; today never breaks it), each sun labelled for
-  screen readers. Close out (SlidePanel): ticks, Mood/Energy 1–5 (press again to clear), Gym, one line, all optional;
+  screen readers. Close out (SlidePanel): ticks, Mood/Energy 1–5 (press again to clear), one line, all optional;
   unsaved answers stay on the device (`lifehq-checkin-draft:<date>`, not synced) until "Save and finish". History:
   past days newest first, read only, except yesterday (opens Close out). `CheckInScene`: sky and hills stretch, the
   sun sits at 72% (low in the morning, setting in the evening, with rays when closed; `.checkin-rise` once on close,
@@ -437,8 +438,27 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   (no logos or paper names); sky, hills and sill stretch, the sun and still life keep their shape, anchored right;
   the steam drifts (`.news-steam`, none with reduced motion). No image, or one that fails: `SceneTile`, a crop of
   the same scene (still), the thumbnail's size, so rows stay even. Text on the scene is AA in both themes (checked).
-- Fitness (`src/widgets/FitnessWidget.tsx`, title "Fitness"; parts in `src/widgets/fitness/`): the gym week from
-  check-ins, an exercise library and personal records (no workout logging or weigh-ins yet). Exercises: Free Exercise
+- Fitness (`src/widgets/FitnessWidget.tsx`, title "Fitness"; parts in `src/widgets/fitness/`): gym days ("Gym
+  today?"), an exercise library and personal records (no workout logging or weigh-ins yet). Gym days
+  (`src/lib/gymModel.ts`, tested in `gym.test.ts`): synced `fitness:gym` `{ v: 1, items: { [date]: { answer?:
+  went|going|rest, auto?, before?, at } } }`, one per LifeHQ day on the answering device (like check-ins), merged per
+  day; a clear keeps the item without `answer`. Card: `GymAnswer` (`src/components/fitness/`, shared with the banner):
+  "Gym today?" Went / Going / Rest (48px, one row, `aria-pressed`, press again to clear, changeable all day); still
+  Going from 5 p.m. to 3 a.m. → "Did you make it?" Went / Rest (`gymQuestion`). Logging (later) uses `markLogged`
+  (Went, `auto`, remembering `before`) and `markUnlogged` (all of a day's logs gone: `before` back, unless Went was
+  tapped). The week strip (`gymWeek`, Monday to Sunday): Went filled with a tick, Rest a moon, Going a dashed accent
+  ring (today only; a past Going is no answer), no answer an empty ring, dashed ahead; the whole strip is one button
+  opening "This week" (each day so far: Went / Rest, today also Going). `goalLine`: "2 of 3 this week" ("· Goal met"),
+  or "2 gym days this week" with the goal Off; no guilt wording. Move from check-ins (`migrateGym`, `useGymMigration`
+  in `GymAlert`, so it runs with the widget hidden): each `evening.gym` → went = Went, rest and skipped = Rest, `at`
+  from the check-in (two devices write identical items), never over a day Fitness has; runs whenever check-ins change,
+  writes only when something is new. Gym reminder (Fitness `Notifications`, `GymReminderSettings` = the check-in's
+  `ReminderSettings` with a `topic`: synced `notifications.fitness`, same shape, 6 p.m., no evening nudge, all Off):
+  `dueGymReminders`: a channel's day (Light Sun, Average Wed + Sat, Persistent daily), at or past the time in the
+  profile zone (its LifeHQ day), today unanswered or still Going, never twice a date, a change after the time waits.
+  Until push exists, `GymAlert` (top of the dashboard, not in edit mode) shows a banner with `GymAnswer` when any
+  channel is due, plus a notification `fitness:gym:<date>` (time = the reminder time there, so one per day on every
+  device); X is synced (`alerts:fitness`, pruned after 2 days). Exercises: Free Exercise
   DB (github.com/yuhonas/free-exercise-db), **exercise data public domain (The Unlicense); its images are not used**
   (the project says not to assume they're public domain, its issue #13), so we draw our own `BodyMap` (front and back
   figure, primary muscles full teal, secondary lighter, one labelled image for screen readers). `node
@@ -453,7 +473,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   a static hold → time; body only → reps; else weight × reps; changeable per exercise (synced `fitness:types`).
   `filterExercises` (muscle AND equipment AND every search word, accents ignored, Saved, My PRs) and `dailyPick` (the
   group rotates daily through all 12; a stable pick among beginner/intermediate strength exercises). Pure rules in
-  `src/lib/fitnessModel.ts` (tested in `fitness.test.ts`): synced `fitness` `{ v: 1, goal: 3, unit: "lb" }` (last
+  `src/lib/fitnessModel.ts` (tested in `fitness.test.ts`): synced `fitness` `{ v: 1, goal: 3 (0 = Off), unit: "lb" }` (last
   write wins) and three item maps `{ v: 1, items: { [id]: { ..., at } } }`: `fitness:saved` (`{ on, at }`),
   `fitness:types`, `fitness:prs` (`{ ex, kind, kg?, reps?, sec?, date, note?, at, created }`). Every `fitness:` key is
   in `sync.ts` MERGES (`mergeItems`, `src/lib/itemMap.ts`: per item, newer `at` wins, ties broken the same on every device), so PRs logged on
@@ -463,17 +483,16 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   decimal (185 lb → 83.9 kg → 185 lb), and an edit that doesn't touch the weight keeps the stored kg. `compare`:
   heavier, or the same weight for more reps; most reps; longest time. `prIds`: an entry beats every earlier one of that
   exercise and kind, ordered by the day done then when logged (an exact tie isn't a PR; the first entry is the first
-  record). `gymWeek`: Monday to Sunday from `checkin:` days (`readDay`, so old check-ins count), "Went" only. Card
-  (bleed): the empty state (the full scene, "Your gym week", Browse exercises) only until the first ever gym check-in
-  or PR (`everWent`), so it never empties on a Monday; else a 128px scene band with the title and pencil, the week's 7
-  dots (filled on gym days, dashed ahead, today underlined, each day for screen readers) with "N of goal visits",
+  record). Card (bleed): the empty state (the full scene, "Your gym week", "Gym today?", the buttons) only until the
+  first ever gym answer or PR (`everAnswered`), so it never empties on a Monday; else a 128px scene band with the
+  title and pencil, "Gym today?", the week strip with the goal line,
   Exercise of the day (opens it), the latest PR in one line with `FlexIcon` ("New PR: Bench press, 185 lb × 5, Tue";
-  opens it), Browse exercises and "Saved · N" (only when something is saved; opens the library with Saved on, while
-  Browse turns it off; a narrow card wraps it under Browse). Panel: the library ("Check your form, and start light.", search, muscle and equipment
+  opens it), Browse exercises and "Saved · N" (only when something is saved, in every state, empty included; opens the
+  library with Saved on, while Browse turns it off; a narrow card wraps it under Browse). Panel: the library ("Check your form, and start light.", search, muscle and equipment
   chips, Saved, My PRs, the count, 50 rows at a time, a credit line) → an exercise (save star, equipment, level, record
   type, body map, records: best, a trend line from 3 entries, history newest first with New PR, edit and delete with
   Undo; numbered steps) → Log a PR / Edit PR (`PrForm`: type, weight in the chosen unit + reps, reps, or min:sec; date
-  today by default and never ahead; note). Settings (`FitnessSettings`): weekly goal 1–7, units lb/kg.
+  today by default and never ahead; note). Settings (`FitnessSettings`): gym days per week (Off, 1–7), units lb/kg.
   `FitnessScene`: a dumbbell resting on the horizon with the sun rising behind it (the logo's echo), a kettlebell and a
   bench; static. Text on it AA in both themes (checked).
 - Birthdays (`src/widgets/BirthdaysWidget.tsx`, title "Birthdays", bleed; parts in `src/widgets/birthdays/`; pure logic in

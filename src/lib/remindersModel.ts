@@ -45,6 +45,9 @@ export interface CheckinReminders {
   channels: Record<Channel, ChannelSetting>;
 }
 
+/** The same shape serves other topics (Fitness's gym reminder uses `time` and the channels). */
+export type Reminders = CheckinReminders;
+
 export const REMINDERS_KEY = "notifications.checkin";
 
 export const DEFAULT_REMINDERS: CheckinReminders = {
@@ -55,9 +58,9 @@ export const DEFAULT_REMINDERS: CheckinReminders = {
 };
 
 /** A saved value, checked; anything missing or invalid falls back to the defaults (all Off). */
-export function readReminders(raw: unknown): CheckinReminders {
+export function readReminders(raw: unknown, defaults: CheckinReminders = DEFAULT_REMINDERS): CheckinReminders {
   const o = (raw ?? {}) as Partial<CheckinReminders>;
-  const time = typeof o.time === "string" && parseTime(o.time) ? o.time : DEFAULT_REMINDERS.time;
+  const time = typeof o.time === "string" && parseTime(o.time) ? o.time : defaults.time;
   const ev = (o.evening ?? {}) as Partial<CheckinReminders["evening"]>;
   const channels = {} as Record<Channel, ChannelSetting>;
   for (const c of CHANNELS) {
@@ -161,14 +164,14 @@ const checkedIn = (d: DayStatus | undefined) => !!(d?.set || d?.closed);
  * Whether a change at `at` (ISO) came after today's reminder time, so today's is skipped and the
  * first is the next scheduled one.
  */
-function changedAfterTime(at: string | undefined, zone: string, today: string, timeMinutes: number): boolean {
+export function changedAfterTime(at: string | undefined, zone: string, today: string, timeMinutes: number): boolean {
   const ms = at ? Date.parse(at) : NaN;
   if (!Number.isFinite(ms)) return false;
   const w = wallIn(ms, zone);
   return dayIn(ms, zone) === today && minutesIntoDay(w.hour, w.minute) >= timeMinutes;
 }
 
-const latest = (...isos: (string | undefined)[]) =>
+export const latest = (...isos: (string | undefined)[]) =>
   isos.filter((x): x is string => !!x).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
 
 /**
@@ -244,9 +247,13 @@ export function shortDate(key: string): string {
  * A plain sentence of what's chosen, e.g. "Push every day and email on Wednesdays and Saturdays at
  * 8:00 a.m., only if you haven't checked in."
  */
-export function describeReminders(s: CheckinReminders, today?: string): string {
+export function describeReminders(
+  s: CheckinReminders,
+  today?: string,
+  words: { none: string; only: string } = { none: "No check-in reminders.", only: "only if you haven't checked in" },
+): string {
   const on = CHANNELS.filter((c) => s.channels[c].level !== "off" && s.channels[c].days.length);
-  if (!on.length) return "No check-in reminders.";
+  if (!on.length) return words.none;
   // Channels with the same days share a phrase: "Push and email every day".
   const groups: { channels: Channel[]; days: number[] }[] = [];
   for (const c of on) {
@@ -256,7 +263,7 @@ export function describeReminders(s: CheckinReminders, today?: string): string {
   }
   const phrases = groups.map((g) => `${list(g.channels.map((c) => CHANNEL_LABELS[c].toLowerCase()))} ${describeDays(g.days)}`);
   const head = list(phrases);
-  let out = `${head[0].toUpperCase()}${head.slice(1)} at ${formatTime(s.time)}, only if you haven't checked in.`;
+  let out = `${head[0].toUpperCase()}${head.slice(1)} at ${formatTime(s.time)}, ${words.only}.`;
   if (s.evening.on) out += ` Then a nudge at ${formatTime(s.evening.time)} if you haven't closed out the day.`;
   if (s.pauseUntil && (!today || today < s.pauseUntil)) out = `Paused until ${shortDate(s.pauseUntil)}. After that: ${out[0].toLowerCase()}${out.slice(1)}`;
   return out;

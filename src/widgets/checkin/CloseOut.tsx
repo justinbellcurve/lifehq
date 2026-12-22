@@ -1,19 +1,18 @@
 "use client";
 
 import { useId } from "react";
-import { GYM_LABELS, recap, type Day, type EveningInput, type Gym } from "@/lib/checkinModel";
+import { recap, type Day, type EveningInput } from "@/lib/checkinModel";
 import { PriorityToggle, Scale } from "./parts";
 import { useDraft } from "./useCheckins";
 
-const GYMS: Gym[] = ["went", "rest", "skipped"];
-
 const fromEvening = (d: Day | null): EveningInput => {
   const e = d?.evening;
-  return e ? { mood: e.mood, energy: e.energy, gym: e.gym, line: e.line, gotDone: e.gotDone } : {};
+  return e ? { mood: e.mood, energy: e.energy, line: e.line, gotDone: e.gotDone } : {};
 };
 
 /**
- * Close out a day: its priorities (ticks save right away), mood, energy, gym, one line, all optional.
+ * Close out a day: its priorities (ticks save right away), mood, energy, one line, all optional
+ * (gym days are answered on the Fitness card).
  * Unsaved answers stay on this device (if the page is closed) until "Save and finish".
  */
 export function CloseOut({
@@ -60,24 +59,6 @@ export function CloseOut({
       )}
       <Scale label="Mood" low="Rough" high="Great" value={v.mood} onChange={(mood) => edit({ mood })} />
       <Scale label="Energy" low="Drained" high="Full" value={v.energy} onChange={(energy) => edit({ energy })} />
-      <div role="group" aria-label="Gym" className="grid gap-2">
-        <span className="label" aria-hidden="true">
-          Gym
-        </span>
-        <div className="flex gap-1.5">
-          {GYMS.map((g) => (
-            <button
-              key={g}
-              type="button"
-              aria-pressed={v.gym === g}
-              className="min-h-11 flex-auto cursor-pointer rounded-lg border border-line bg-sunk px-2.5 py-2 text-[15px] aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              onClick={() => edit({ gym: v.gym === g ? undefined : g })}
-            >
-              {GYM_LABELS[g]}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="grid gap-2">
         <label htmlFor={`${id}-line`} className="label">
           One line about today

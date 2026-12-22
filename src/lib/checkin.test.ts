@@ -20,7 +20,7 @@ describe("old check-ins", () => {
   });
   it("aren't offered as left from yesterday, nor counted as priorities finished", () => {
     assert.deepEqual(carryOver(readDay(old, "2026-12-16"), []), []);
-    assert.deepEqual(weekNumbers({ "2026-12-16": readDay(old, "2026-12-16") }, "2026-12-17"), { finished: 0, set: 0, gym: 0, mood: 4 });
+    assert.deepEqual(weekNumbers({ "2026-12-16": readDay(old, "2026-12-16") }, "2026-12-17"), { finished: 0, set: 0, mood: 4 });
   });
 });
 
@@ -121,14 +121,22 @@ describe("with the reminder rules", async () => {
 });
 
 describe("week numbers", () => {
-  it("count Monday to today: priorities finished, gym visits, average mood", () => {
+  it("count Monday to today: priorities finished and average mood (no gym: that's Fitness's now)", () => {
     let mon = setPriorities(null, ["A", "B"], T(9), id);
     mon = tick(mon, mon.morning!.priorities[0].id, true, T(10));
-    mon = closeOut(mon, { mood: 4, gym: "went" }, T(22));
-    const tue = closeOut(setPriorities(null, ["C"], T(9), id), { mood: 3, gym: "rest" }, T(22));
-    const lastSun = closeOut(null, { mood: 1, gym: "went" }, T(22));
+    mon = closeOut(mon, { mood: 4 }, T(22));
+    const tue = closeOut(setPriorities(null, ["C"], T(9), id), { mood: 3 }, T(22));
+    const lastSun = closeOut(null, { mood: 1 }, T(22));
     const w = weekNumbers({ "2026-12-14": readDay(mon, "2026-12-14"), "2026-12-15": readDay(tue, "2026-12-15"), "2026-12-13": readDay(lastSun, "2026-12-13") }, "2026-12-17");
-    assert.deepEqual(w, { finished: 1, set: 3, gym: 1, mood: 3.5 });
+    assert.deepEqual(w, { finished: 1, set: 3, mood: 3.5 });
+  });
+  it("closing out again keeps an old gym answer as stored, and never writes a new one", () => {
+    const old = { v: 2, evening: { at: T(22), mood: 2, gym: "went" } };
+    const again = closeOut(old, { mood: 4 }, T(23));
+    assert.equal(again.evening?.gym, "went");
+    assert.equal(closeOut(null, { mood: 4, gym: "went" } as never, T(23)).evening?.gym, undefined);
+    // The recap doesn't mention it.
+    assert.doesNotMatch(recap(readDay(again, "2026-12-17")!), /gym|rest/i);
   });
 });
 

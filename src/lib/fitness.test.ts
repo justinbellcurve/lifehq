@@ -1,8 +1,7 @@
-// Fitness: the gym week from check-ins, personal records (best, New PR, ties), lb/kg, edits, deletes
+// Fitness: personal records (best, New PR, ties), lb/kg, edits, deletes
 // and the per-entry sync merge, on made-up entries. Run: npm test
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { closeOut, readDay, type Day } from "./checkinModel.ts";
 import {
   addEntry,
   best,
@@ -10,13 +9,11 @@ import {
   deleteEntry,
   editEntry,
   entries,
-  everWent,
   exercisesWithPrs,
   formatTime,
   formatValues,
   formatWeight,
   fromKg,
-  gymWeek,
   kindFor,
   KG_PER_LB,
   latestPr,
@@ -61,33 +58,7 @@ describe("settings", () => {
     assert.deepEqual(readFitnessSettings(null), { v: 1, goal: 3, unit: "lb" });
     assert.deepEqual(readFitnessSettings({ goal: 5, unit: "kg" }), { v: 1, goal: 5, unit: "kg" });
     assert.deepEqual(readFitnessSettings({ goal: 9, unit: "stone" }), { v: 1, goal: 3, unit: "lb" });
-  });
-});
-
-describe("gym week from check-ins", () => {
-  const went = (date: string): [string, Day] => [date, readDay(closeOut(null, { gym: "went" }, `${date}T22:00:00.000Z`), date)!];
-  const rest = (date: string): [string, Day] => [date, readDay(closeOut(null, { gym: "rest" }, `${date}T22:00:00.000Z`), date)!];
-  const old = (date: string, gym: string): [string, Day] => [date, readDay({ mood: 3, gym, savedAt: `${date}T22:00:00.000Z` }, date)!];
-
-  it("is Monday to Sunday, counts Went only, marks today and the days ahead", () => {
-    const days = Object.fromEntries([went("2026-12-14"), rest("2026-12-15"), went("2026-12-16"), went("2026-12-13")]);
-    const w = gymWeek(days, "2026-12-17"); // Thursday
-    assert.deepEqual(w.days.map((d) => d.date), ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
-    assert.deepEqual(w.days.map((d) => d.went), [true, false, true, false, false, false, false]);
-    assert.equal(w.count, 2); // last Sunday is last week
-    assert.deepEqual(w.days.map((d) => d.today), [false, false, false, true, false, false, false]);
-    assert.deepEqual(w.days.map((d) => d.future), [false, false, false, false, true, true, true]);
-  });
-  it("counts older check-ins' gym answer", () => {
-    const days = Object.fromEntries([old("2026-12-14", "went"), old("2026-12-15", "skipped"), old("2026-12-16", "going later")]);
-    assert.equal(gymWeek(days, "2026-12-17").count, 1);
-  });
-  it("on a Sunday the week ends today; on a Monday it starts empty", () => {
-    const days = Object.fromEntries([went("2026-12-14"), went("2026-12-20")]);
-    assert.equal(gymWeek(days, "2026-12-20").count, 2);
-    assert.equal(gymWeek(days, "2026-12-21").count, 0);
-    assert.ok(everWent(days)); // so the card isn't empty on Monday morning
-    assert.ok(!everWent(Object.fromEntries([rest("2026-12-14")])));
+    assert.equal(readFitnessSettings({ goal: 0 }).goal, 0); // Off
   });
 });
 

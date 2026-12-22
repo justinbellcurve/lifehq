@@ -262,7 +262,6 @@ export function CheckInWidget() {
             <div className="flex flex-wrap gap-x-3 gap-y-4">
               {[
                 [week.set ? `${week.finished} of ${week.set}` : "0", "priorities finished"],
-                [String(week.gym), week.gym === 1 ? "gym visit" : "gym visits"],
                 [week.mood === null ? "–" : week.mood.toFixed(1), "average mood"],
               ].map(([v, l]) => (
                 <div key={l} className="flex flex-[1_1_88px] flex-col gap-1">

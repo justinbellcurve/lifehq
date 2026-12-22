@@ -1,11 +1,11 @@
 /*
  * The daily check-in: a morning part (up to three priorities, ticked off during the day) and an
- * evening part (mood, energy, gym, one line). Pure, tested in checkin.test.ts.
+ * evening part (mood, energy, one line). Pure, tested in checkin.test.ts.
  *
  * Stored as one synced key per day, `checkin:<YYYY-MM-DD>`, the date being the LifeHQ day on the
  * device that saved it (its own zone; a day ends at 3:00 a.m., see zoneTime.ts).
  *   { v: 2, morning?: { at, priorities: [{ id, text, done?: { done, at } }] },
- *           evening?: { at, mood?, energy?, gym?, line?, gotDone? } }
+ *           evening?: { at, mood?, energy?, line?, gotDone? } } (an old `gym` stays, unread)
  * Older check-ins `{ mood, energy, gym, top3, savedAt }` are read as both parts done, never rewritten
  * until that day is edited, and never recorded what got done: their top 3 aren't offered again and
  * don't count in "priorities finished".
@@ -21,8 +21,8 @@ export const MAX_PRIORITIES = 3;
 /** The evening part starts at 5 p.m. */
 export const EVENING_HOUR = 17;
 
+/** An old gym answer. Gym days are Fitness's now (gymModel.ts); the check-in never asks, shows or counts them. */
 export type Gym = "went" | "rest" | "skipped";
-export const GYM_LABELS: Record<Gym, string> = { went: "Went", rest: "Rest day", skipped: "Skipped" };
 
 export interface Tick {
   done: boolean;
@@ -42,6 +42,7 @@ export interface Evening {
   at: string;
   mood?: number;
   energy?: number;
+  /** Old answers only: kept as stored and read by nothing but Fitness's one-time move (`migrateGym`). */
   gym?: Gym;
   line?: string;
   /** "What did you get done?", when no priorities were set. */
@@ -136,7 +137,7 @@ export function tick(raw: unknown, id: string, done: boolean, at: string): Check
   return { ...cur, morning: { ...cur.morning, priorities: cur.morning.priorities.map((p) => (p.id === id ? { ...p, done: { done, at } } : p)) } };
 }
 
-export type EveningInput = Omit<Evening, "at">;
+export type EveningInput = Omit<Evening, "at" | "gym">;
 
 /** Close out the day (or change it). Empty answers are left out. */
 export function closeOut(raw: unknown, input: EveningInput, at: string): CheckInV2 {
@@ -149,7 +150,8 @@ export function closeOut(raw: unknown, input: EveningInput, at: string): CheckIn
       at,
       ...(score(input.mood) ? { mood: score(input.mood) } : {}),
       ...(score(input.energy) ? { energy: score(input.energy) } : {}),
-      ...(input.gym && GYMS.includes(input.gym) ? { gym: input.gym } : {}),
+      // An old gym answer stays as it was stored (unread here), so Fitness can still move it.
+      ...(cur.evening?.gym ? { gym: cur.evening.gym } : {}),
       ...(line ? { line } : {}),
       ...(gotDone ? { gotDone } : {}),
     },
@@ -242,7 +244,6 @@ export function recap(d: Day): string {
   if (n && !d.legacy) parts.push(`${doneCount(d)} of ${n} done`);
   if (d.evening?.mood) parts.push(`mood ${d.evening.mood}`);
   if (d.evening?.energy) parts.push(`energy ${d.evening.energy}`);
-  if (d.evening?.gym) parts.push(d.evening.gym === "went" ? "gym done" : d.evening.gym === "rest" ? "rest day" : "gym skipped");
   let out = parts.length ? `${parts[0][0].toUpperCase()}${parts.join(", ").slice(1)}.` : "Closed out.";
   const left = unfinished(d);
   if (left.length === 1) out += ` “${left[0].text}” will be waiting tomorrow.`;
@@ -311,17 +312,15 @@ export function sunLabel(s: Sun, dateLabel: string): string {
 export interface WeekNumbers {
   finished: number;
   set: number;
-  gym: number;
   /** Average mood, one decimal; null without any. */
   mood: number | null;
 }
 
-/** This week so far (Monday to today). Older check-ins count for gym and mood, not priorities. */
+/** This week so far (Monday to today). Older check-ins count for mood, not priorities. */
 export function weekNumbers(days: Record<string, Day | null | undefined>, today: string): WeekNumbers {
   const monday = addDays(today, -((weekdayOf(today) + 6) % 7));
   let finished = 0;
   let set = 0;
-  let gym = 0;
   const moods: number[] = [];
   for (let d = monday; daysFrom(d, today) >= 0; d = addDays(d, 1)) {
     const day = days[d];
@@ -330,10 +329,9 @@ export function weekNumbers(days: Record<string, Day | null | undefined>, today:
       set += day.morning?.priorities.length ?? 0;
       finished += doneCount(day);
     }
-    if (day.evening?.gym === "went") gym++;
     if (day.evening?.mood) moods.push(day.evening.mood);
   }
-  return { finished, set, gym, mood: moods.length ? Math.round((moods.reduce((a, b) => a + b, 0) / moods.length) * 10) / 10 : null };
+  return { finished, set, mood: moods.length ? Math.round((moods.reduce((a, b) => a + b, 0) / moods.length) * 10) / 10 : null };
 }
 
 // ---------- settings ----------

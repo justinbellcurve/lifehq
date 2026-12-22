@@ -1,17 +1,16 @@
 "use client";
 
 import { CheckIcon, ChevronRightIcon } from "@/components/icons";
-import { doneCount, GYM_LABELS, type Day } from "@/lib/checkinModel";
+import { doneCount, type Day } from "@/lib/checkinModel";
 import { dateLabel } from "./parts";
 
-/** "2 of 3 done · Mood 4 · Energy 3 · Gym: went" */
+/** "2 of 3 done · Mood 4 · Energy 3" */
 function summary(d: Day): string {
   const parts: string[] = [];
   const n = d.morning?.priorities.length ?? 0;
   if (n) parts.push(d.legacy ? `${n} priorit${n === 1 ? "y" : "ies"}` : `${doneCount(d)} of ${n} done`);
   if (d.evening?.mood) parts.push(`Mood ${d.evening.mood}`);
   if (d.evening?.energy) parts.push(`Energy ${d.evening.energy}`);
-  if (d.evening?.gym) parts.push(`Gym: ${GYM_LABELS[d.evening.gym].toLowerCase()}`);
   if (!d.evening) parts.push("Not closed out");
   return parts.join(" · ");
 }
@@ -43,7 +42,6 @@ export function DayDetail({ day }: { day: Day }) {
   const rows: [string, string][] = [];
   if (e?.mood) rows.push(["Mood", `${e.mood} of 5`]);
   if (e?.energy) rows.push(["Energy", `${e.energy} of 5`]);
-  if (e?.gym) rows.push(["Gym", GYM_LABELS[e.gym]]);
   return (
     <div className="grid gap-6 px-2 pt-1">
       <section className="grid gap-2" aria-label="Priorities">

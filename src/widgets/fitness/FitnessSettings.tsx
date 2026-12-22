@@ -10,7 +10,7 @@ const UNITS: [Unit, string][] = [
 ];
 
 /**
- * Fitness settings (the pencil): the weekly gym goal (1–7, default 3) and units (lb by default).
+ * Fitness settings (the pencil): gym days per week (Off or 1–7, default 3) and units (lb by default).
  * Records are stored in kg, so switching units only changes how they're shown. Synced (`fitness`).
  */
 export function FitnessSettings() {
@@ -20,15 +20,17 @@ export function FitnessSettings() {
     <div className="grid gap-5">
       <div className="grid gap-1">
         <label htmlFor={`${id}-goal`} className="label">
-          Weekly goal
+          Gym days per week
         </label>
         <select id={`${id}-goal`} className="field" value={settings.goal} onChange={(e) => change({ goal: Number(e.target.value) })} data-goal>
+          <option value={0}>Off</option>
           {[1, 2, 3, 4, 5, 6, 7].map((n) => (
             <option key={n} value={n}>
-              {n} gym visit{n === 1 ? "" : "s"} a week
+              {n} day{n === 1 ? "" : "s"}
             </option>
           ))}
         </select>
+        <p className="text-sm text-muted">The card shows how many you&apos;ve been to this week. Rest days never count against you.</p>
       </div>
       <fieldset className="grid gap-2">
         <legend className="label mb-2">Units</legend>

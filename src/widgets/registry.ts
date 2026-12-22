@@ -15,6 +15,7 @@ import { SportsNotifications } from "./sports/SportsSettings";
 import { NewsSettings } from "./news/SourcePicker";
 import { FitnessWidget } from "./FitnessWidget";
 import { FitnessSettings } from "./fitness/FitnessSettings";
+import { GymReminderSettings } from "./fitness/GymReminderSettings";
 import { BirthdaysWidget } from "./BirthdaysWidget";
 import { BirthdayNotifications } from "./birthdays/BirthdayNotifications";
 
@@ -80,12 +81,13 @@ export const widgets: WidgetDefinition[] = [
   {
     id: "fitness",
     title: "Fitness",
-    description: "Your gym week from check-ins, an exercise library and personal records.",
+    description: "Gym today? Your gym week, an exercise library and personal records.",
     Icon: DumbbellIcon,
     width: { min: 3, def: 6 },
     bleed: true,
     Component: FitnessWidget,
     Settings: FitnessSettings,
+    Notifications: GymReminderSettings,
   },
   {
     id: "birthdays",

@@ -9,6 +9,7 @@ import {
   CHANNEL_LABELS,
   CHANNELS,
   DAY_SHORT,
+  DEFAULT_REMINDERS,
   describeReminders,
   LEVEL_LABELS,
   LEVELS,
@@ -31,12 +32,21 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 /** Monday first. */
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
-function useReminders() {
-  const [raw] = useStored<CheckinReminders>(REMINDERS_KEY);
+function useReminders(key: string, defaults: CheckinReminders) {
+  const [raw] = useStored<CheckinReminders>(key);
   const change = (fn: (s: CheckinReminders, at: string) => CheckinReminders) =>
-    updateStored<CheckinReminders>(REMINDERS_KEY, (cur) => fn(readReminders(cur), new Date().toISOString()));
-  return [readReminders(raw), change] as const;
+    updateStored<CheckinReminders>(key, (cur) => fn(readReminders(cur, defaults), new Date().toISOString()));
+  return [readReminders(raw, defaults), change] as const;
 }
+
+/** A reminder topic: where it's stored, its defaults, its summary's words and whether it has the evening nudge. */
+export interface ReminderTopic {
+  key: string;
+  defaults: CheckinReminders;
+  words?: { none: string; only: string };
+  evening?: boolean;
+}
+const CHECKIN_TOPIC: ReminderTopic = { key: REMINDERS_KEY, defaults: DEFAULT_REMINDERS, evening: true };
 
 /** Off / Light / Average / Persistent as one row of radio buttons. */
 function LevelPicker({ name, label, value, onChange, disabled }: { name: string; label: string; value: Level | "custom"; onChange: (l: Level) => void; disabled?: (l: Level) => boolean }) {
@@ -95,13 +105,13 @@ function Section({ title, children, id }: { title: ReactNode; children: ReactNod
 }
 
 /**
- * The check-in widget's settings: how often reminders would come, by channel, at what time, the
- * evening nudge and a pause. Saved as they're chosen (synced `notifications.checkin`); nothing is
- * sent yet, which the panel says up front.
+ * Reminder settings: how often reminders would come, by channel, at what time, the evening nudge (the
+ * check-in's) and a pause. Saved as they're chosen (synced `notifications.checkin` by default; Fitness's
+ * gym reminder passes its own topic); nothing is sent yet, which the panel says up front.
  */
-export function ReminderSettings() {
+export function ReminderSettings({ topic = CHECKIN_TOPIC }: { topic?: ReminderTopic }) {
   const id = useId();
-  const [s, change] = useReminders();
+  const [s, change] = useReminders(topic.key, topic.defaults);
   const { profile } = useProfile();
   const tz = useTimeZone();
   const nav = useMenuNav();
@@ -189,6 +199,7 @@ export function ReminderSettings() {
           </p>
         </div>
 
+        {topic.evening && (
         <div className="grid gap-2">
           <label className="flex min-h-11 cursor-pointer items-center gap-3">
             <input
@@ -220,6 +231,7 @@ export function ReminderSettings() {
             </div>
           )}
         </div>
+        )}
 
         <div className="grid gap-1">
           <label htmlFor={`${id}-pause`} className="label">
@@ -258,7 +270,7 @@ export function ReminderSettings() {
         <h4 id={`${id}-sum`} className="label">
           In short
         </h4>
-        <p aria-live="polite">{describeReminders(s, today ?? undefined)}</p>
+        <p aria-live="polite">{describeReminders(s, today ?? undefined, topic.words)}</p>
       </section>
     </div>
   );
