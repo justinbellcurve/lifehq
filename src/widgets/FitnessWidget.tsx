@@ -367,14 +367,14 @@ export function FitnessWidget() {
   // The card's buttons, in every state (empty included): Log workout, Saved · N (when anything is saved),
   // Logs (with any log) and Browse exercises. One row when they fit; a narrow card wraps them.
   const buttons = (
-    <div className="flex flex-wrap items-center gap-2" data-fitness-buttons>
-      <button type="button" className="btn btn-primary inline-flex min-h-11 items-center gap-1.5 font-medium" aria-haspopup="dialog" data-log-workout onClick={(e) => openPanel(e.currentTarget, "log")}>
+    <div className="flex flex-wrap items-center gap-2 @xl:gap-1.5" data-fitness-buttons>
+      <button type="button" className="btn btn-primary inline-flex min-h-11 items-center gap-1.5 font-medium @xl:px-3" aria-haspopup="dialog" data-log-workout onClick={(e) => openPanel(e.currentTarget, "log")}>
         <PlusIcon width={18} height={18} /> Log workout
       </button>
       {savedCount > 0 && (
         <button
           type="button"
-          className="btn inline-flex min-h-11 items-center gap-1.5 font-medium"
+          className="btn inline-flex min-h-11 items-center gap-1.5 font-medium @xl:px-3"
           aria-haspopup="dialog"
           data-saved-count={savedCount}
           onClick={(e) => {
@@ -386,13 +386,13 @@ export function FitnessWidget() {
         </button>
       )}
       {logs.list.length > 0 && (
-        <button type="button" className="btn inline-flex min-h-11 items-center gap-1.5 font-medium" aria-haspopup="dialog" data-logs-button onClick={(e) => openPanel(e.currentTarget, "logs")}>
+        <button type="button" className="btn inline-flex min-h-11 items-center gap-1.5 font-medium @xl:px-3" aria-haspopup="dialog" data-logs-button onClick={(e) => openPanel(e.currentTarget, "logs")}>
           <ListIcon width={18} height={18} /> Logs
         </button>
       )}
       <button
         type="button"
-        className="btn inline-flex min-h-11 items-center gap-1.5 font-medium"
+        className="btn inline-flex min-h-11 items-center gap-1.5 font-medium @xl:px-3"
         aria-haspopup="dialog"
         data-browse
         onClick={(e) => {
@@ -432,14 +432,17 @@ export function FitnessWidget() {
     <div className="relative flex min-w-0 flex-1 flex-col" data-fitness="card">
       <FitnessScene className="absolute inset-x-0 top-0 h-32" />
       <Header />
-      <div className="relative flex min-w-0 flex-1 flex-col gap-4 p-5">
-        {today && <GymAnswer answer={answer} hour={hour} onAnswer={(a) => gym.set(today, a)} />}
-        {week && <GymWeek days={week.days} count={week.count} goal={settings.goal} onEdit={(el) => openPanel(el, "library", [{ kind: "week" }])} />}
+      {/* From a 36rem card (50% and up on a wide screen): tighter spacing, and the question and the week share a line. */}
+      <div className="relative flex min-w-0 flex-1 flex-col gap-4 p-5 @xl:gap-3 @xl:px-4 @xl:pt-4 @xl:pb-4">
+        <div className="grid gap-4 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @xl:items-center @xl:gap-4" data-gym-row>
+          {today && <GymAnswer answer={answer} hour={hour} onAnswer={(a) => gym.set(today, a)} />}
+          {week && <GymWeek days={week.days} count={week.count} goal={settings.goal} onEdit={(el) => openPanel(el, "library", [{ kind: "week" }])} />}
+        </div>
 
         {pick ? (
           <button
             type="button"
-            className="grid min-h-11 w-full cursor-pointer gap-0.5 rounded-xl bg-sunk px-3 py-2.5 text-left transition-colors hover:bg-ink/[0.06] focus-visible:outline-2 focus-visible:outline-accent"
+            className="grid min-h-11 w-full cursor-pointer gap-0.5 rounded-xl bg-sunk px-3 py-2.5 text-left @xl:py-2 transition-colors hover:bg-ink/[0.06] focus-visible:outline-2 focus-visible:outline-accent"
             aria-haspopup="dialog"
             data-daily={pick.id}
             onClick={(ev) => openPanel(ev.currentTarget, "library", [{ kind: "exercise", id: pick.id }])}

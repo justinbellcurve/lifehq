@@ -443,7 +443,7 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   (`src/lib/gymModel.ts`, tested in `gym.test.ts`): synced `fitness:gym` `{ v: 1, items: { [date]: { answer?:
   went|going|rest, auto?, before?, finished?, at } } }`, one per LifeHQ day on the answering device (like check-ins), merged per
   day; a clear keeps the item without `answer`. Card: `GymAnswer` (`src/components/fitness/`, shared with the banner):
-  "Gym today?" Went / Going / Rest (48px, one row, `aria-pressed`, press again to clear, changeable all day); still
+  "Gym today?" Went / Going / Rest (48px; 44px from 768px with a mouse, `md:pointer-fine:`; one row, `aria-pressed`, press again to clear, changeable all day); still
   Going from 5 p.m. to 3 a.m. → "Did you make it?" Went / Rest (`gymQuestion`). Logging uses `markLogged`
   (Went, `auto`, remembering `before`) and `markUnlogged` (all of a day's logs gone: `before` back, unless Went was
   tapped); "Finish workout" sets `finished` (`setFinished`), and `inProgress` is a log after it. The week strip (`gymWeek`, Monday to Sunday): Went filled with a tick, Rest a moon, Going a dashed accent
@@ -494,8 +494,9 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   else now) move into logs once (`migratePrs`, `useLogMigration` in `GymAlert`): id `pr-<id>`, one set, date, note
   and times kept, never over a log or its delete marker. Card (bleed): the empty state (the full scene, "Your gym
   week", "Gym today?", the buttons) only until the first gym answer or log (`everAnswered`), so it never empties on a
-  Monday; else a 128px scene band with the title and pencil, "Gym today?", the week strip with the goal line, Exercise
-  of the day (opens it), the buttons (Log workout primary, "Saved · N" when anything is saved (opens the library with
+  Monday; else a 128px scene band with the title and pencil, "Gym today?", the week strip with the goal line (from a
+  36rem card, `@xl`, i.e. 50% and up on a wide screen: the two share a line, question left, week right, and gaps and
+  padding tighten, so it stays no taller than its neighbours; narrower cards stack them), Exercise of the day (opens it), the buttons (Log workout primary, "Saved · N" when anything is saved (opens the library with
   Saved on; Browse turns it off), Logs with any log, Browse exercises; in every state, wrapping on a narrow card),
   then today's workout while in progress ("Today's workout: 3 exercises · 24 min", opens Log workout) or the latest
   PR in one line with `FlexIcon` ("New PR: Bench press, 185 lb × 5, Tue"; opens it). One SlidePanel, its root the
