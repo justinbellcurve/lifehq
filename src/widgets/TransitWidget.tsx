@@ -248,7 +248,7 @@ function TabBody({
         ))}
       </ScrollRow>
 
-      <div className="min-h-48 flex-1">
+      <div className="flex min-h-48 flex-1 flex-col">
         {!now || !today || loading ? (
           <p className="text-sm text-muted">Loading…</p>
         ) : !net ? (

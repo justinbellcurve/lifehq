@@ -7,7 +7,9 @@ import {
   ageNow,
   applyImport,
   birthdayIn,
+  CARD_FILL_MAX,
   cardPicks,
+  cardTotal,
   cardSections,
   deletePerson,
   dismissBirthdays,
@@ -321,6 +323,19 @@ describe("the card", () => {
     // 3 today: room for one more, the most recent.
     const three = cardPicks(cardSections([...six.slice(0, 3), person("r", "Rae", 3, 4), person("n", "Nia", 3, 9)], "2027-03-05"));
     assert.deepEqual([names(three.recent), names(three.upcoming)], [["Rae"], []]);
+  });
+  it("spare height adds people from Coming up only; today stays at 4 with the rest counted", () => {
+    const six = ["Uma", "Vic", "Wes", "Xan", "Yul", "Zed"].map((n, i) => person(`t${i}`, n, 3, 5));
+    const later = ["Ada", "Bea", "Cal", "Dee", "Eli"].map((n, i) => person(`u${i}`, n, 3, 10 + i));
+    const all = cardSections([...six, person("r", "Rae", 3, 4), person("q", "Quin", 3, 2), ...later], "2027-03-05", CARD_FILL_MAX);
+    const p = cardPicks(all, 8);
+    assert.deepEqual([p.today.length, p.moreToday, names(p.recent), names(p.upcoming)], [4, 2, ["Rae"], ["Ada", "Bea", "Cal"]]);
+    assert.equal(cardTotal(all), 4 + 1 + 5);
+    // The usual order with nobody today: 1 recent, then coming up, filled to 8 (Ana most recent on Jan 1).
+    const jan = cardSections(people, "2027-01-01", CARD_FILL_MAX);
+    assert.deepEqual([names(cardPicks(jan, 8).recent), names(cardPicks(jan, 8).upcoming)], [["Ana"], ["Ben", "Di", "Flo", "Ed"]]);
+    // Fewer people than room: everyone once.
+    assert.equal(cardPicks(jan, 8).upcoming.length + cardPicks(jan, 8).recent.length, cardTotal(jan));
   });
   it("Feb 29 shows on Feb 28 in other years: today, and not in upcoming twice", () => {
     const leap = [person("l", "Leah", 2, 29, 2000)];

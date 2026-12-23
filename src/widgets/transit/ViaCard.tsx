@@ -1,5 +1,6 @@
 "use client";
 
+import { useFillCount } from "@/lib/useFillCount";
 import { useState, type ReactNode } from "react";
 import { CloseIcon, ExternalIcon, StarIcon, SwapIcon } from "@/components/icons";
 import { ScrollRow } from "@/components/ScrollRow";
@@ -15,8 +16,9 @@ import { StationSearch } from "./StationSearch";
 import type { PanelStart } from "./TransitPanel";
 import { dayUnlessToday, DepartureRow, RideRow } from "./viaParts";
 
-/** How many trains the card shows. */
+/** How many trains the card shows, and up to how many with spare height in its row (desktop grid). */
 const SHOWN = 3;
+const SHOWN_MAX = 6;
 
 /**
  * The VIA Rail tab's card. "Trip" always comes first: From and To show their next trains without saving
@@ -98,7 +100,7 @@ export function ViaCard({
         ))}
       </ScrollRow>
 
-      <div className="min-h-48 flex-1">
+      <div className="flex min-h-48 flex-1 flex-col">
         {!net ? (
           <p className="text-sm text-muted">The schedule isn&apos;t available right now. It tries again in a minute.</p>
         ) : trip ? (
@@ -220,16 +222,18 @@ function TripNext({
   onSwap: () => void;
   onRide: (r: Ride, el: HTMLElement) => void;
 }) {
-  const next = useNextTrains({ from, to }, now, SHOWN);
+  const next = useNextTrains({ from, to }, now, SHOWN_MAX);
   const name = (id: string) => net.stations.find((s) => s.id === id)?.name ?? "…";
-  const rides = next.data?.rides ?? [];
+  const all = next.data?.rides ?? [];
+  const { attach: fillRef, style: fillStyle, count: fillCount } = useFillCount<HTMLUListElement>({ min: SHOWN, max: SHOWN_MAX, total: all.length, dataKey: `${from}|${to}|${all.map((r) => r.id).join()}` });
+  const rides = all.slice(0, fillCount);
   const title = `${name(from)} to ${name(to)}`;
   // The collapsed card's line (phones): the next train, in the boarding station's time.
   const fz = stationZone(net, from);
   const when = (ms: number) => [dayUnlessToday(ms, fz, now), clockIn(ms, fz)].filter(Boolean).join(" ");
   useTileSummary(`${name(from)} → ${name(to)}${rides[0] ? `: ${when(rides[0].dep)}` : ""}`);
   return (
-    <div className="grid gap-2">
+    <div className="flex flex-1 flex-col gap-2">
       {/* A narrow card (25% on desktop) puts the buttons under the title. */}
       <div className="flex flex-wrap items-start justify-between gap-x-2">
         <h3 className="min-w-0 flex-[1_1_8rem] font-display text-xl leading-tight font-bold">
@@ -258,9 +262,9 @@ function TripNext({
       ) : (
         <>
           <ScheduledLabel />
-          <ul className="-mx-2 grid">
+          <ul ref={fillRef} style={fillStyle} className="-mx-2 grid min-h-0 content-start">
             {rides.map((r) => (
-              <li key={r.id}>
+              <li key={r.id} data-fill-item>
                 <RideRow ride={r} net={net} from={from} to={to} now={now} book onOpen={(el) => onRide(r, el)} />
               </li>
             ))}
@@ -272,15 +276,17 @@ function TripNext({
 }
 
 function StationNext({ net, station, now, subtitle, onTrip }: { net: TransitNetwork; station: string; now: number; subtitle?: string; onTrip: (d: Departure, el: HTMLElement) => void }) {
-  const next = useNextTrains({ station }, now, SHOWN);
+  const next = useNextTrains({ station }, now, SHOWN_MAX);
   const name = net.stations.find((s) => s.id === station)?.name ?? "…";
-  const deps = next.data?.departures ?? [];
+  const all = next.data?.departures ?? [];
+  const { attach: fillRef, style: fillStyle, count: fillCount } = useFillCount<HTMLUListElement>({ min: SHOWN, max: SHOWN_MAX, total: all.length, dataKey: `${station}|${all.map((d) => d.id).join()}` });
+  const deps = all.slice(0, fillCount);
   const zone = stationZone(net, station);
   useTileSummary(
     deps[0] ? `${name}: ${[dayUnlessToday(deps[0].dep, zone, now), clockIn(deps[0].dep, zone)].filter(Boolean).join(" ")} to ${deps[0].dest}` : name,
   );
   return (
-    <div className="grid gap-2">
+    <div className="flex flex-1 flex-col gap-2">
       <div>
         <h3 className="font-display text-xl leading-tight font-bold">{name}</h3>
         {subtitle && <p className="text-sm text-ink/80">{subtitle}</p>}
@@ -294,9 +300,9 @@ function StationNext({ net, station, now, subtitle, onTrip }: { net: TransitNetw
       ) : (
         <>
           <ScheduledLabel />
-          <ul className="-mx-2 grid">
+          <ul ref={fillRef} style={fillStyle} className="-mx-2 grid min-h-0 content-start">
             {deps.map((d) => (
-              <li key={d.id}>
+              <li key={d.id} data-fill-item>
                 <DepartureRow dep={d} net={net} station={station} now={now} onOpen={(el) => onTrip(d, el)} />
               </li>
             ))}

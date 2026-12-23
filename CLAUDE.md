@@ -30,6 +30,17 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   without alerts), buttons sit on a row that's already there (News More, check-in's Change priorities), and a
   scene's spacer leaves only the room its art needs (Transit: GO 40px, MiWay 56px, TTC 80px, VIA 96px: its sun
   sits higher). Never below 44px tap targets or smaller text; compact, never drop information.
+- Lists that fill spare height (`src/lib/useFillCount.ts`, pure rules in `src/lib/fill.ts`, tested in `fill.test.ts`):
+  Birthdays (4 → 8), News (4 → 8 headlines), Transit's VIA trip and station lists and a GO favourite trip (3 → 6;
+  GO's station board and TTC/MiWay stay as they are: stacked groups would push each other down). The list area is
+  `flex: 1 1 0px` with a min-height of its first `min` items (`overflow: clip`), a flex child of the widget's growing
+  column, so the widget's natural height (what sizes the row) is always its minimum and extras can never make a row
+  taller or feed a neighbour's fill. The hook tries one more item at a time and keeps it only if it fits whole
+  (`fillStep`; a ceiling stops it bouncing), re-measuring (debounced) on resize, width, font loads and data
+  changes. Items are the area's `[data-fill-item]`s in order. Desktop grid (lg) only; phones and collapsed tiles
+  show the minimum. Use `const { attach, style, count } = useFillCount(...)` destructured (`ref={attach}`): the
+  React Compiler treats an object holding a ref as one. Birthdays' extras are always more of Coming up
+  (`cardPicks(s, count)`: today's stays at most 4 with "+N more today", then 1 recent).
 - Adding a module = new component in `src/widgets/` + one entry in `registry.ts`. Nothing else: it shows up at the
   end of everyone's dashboard, and in Menu > Widget settings with Hide on mobile and Remove widget for free. A widget's root should grow (`flex-1`): cards in a row share its height.
 - Widths (desktop only; below lg every widget is full width): check-in min 50% (default 75%), weather 25% (25%),
@@ -536,7 +547,8 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   added" / "Update" otherwise. Matching: UID, else name (case, accents and spaces ignored) + month-day; an imported
   person's id is a hash of the same, so two devices importing one file never duplicate; a re-import never touches
   `edited` fields, the favourite or the note. The import screen says where to export from (Mac, iCloud, Google,
-  Outlook). Card: at most 4 people (`cardPicks`, `CARD_MAX`): today's first ("Today is Alex's 30th birthday!", the
+  Outlook). Card: 4 people (`cardPicks`, `CARD_MAX`; up to `CARD_FILL_MAX` 8 with spare height in its row, the extras from
+  Coming up): today's first ("Today is Alex's 30th birthday!", the
   ordinal only with a year; "Send them a message" when there's a phone; favourites first, more than 4 → "+2 more
   today", opening the list), then at most 1 from Recently (last 7 days, the most recent), then Coming up for the rest;
   each person once, favourites starred, a heading only when its section has someone; "View birthdays" and Add. Empty: the full scene, Import contacts and Add a birthday. Panel (`BirthdaysPanel`, shared by

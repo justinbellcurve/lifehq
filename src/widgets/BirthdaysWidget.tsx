@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { useTileSummary, WidgetSettingsButton } from "@/components/dashboard/WidgetSettingsButton";
 import { MessageIcon, PlusIcon, StarIcon, UploadIcon } from "@/components/icons";
-import { cardPicks, cardSections, ageOn, relDays, shortDate, todayLine, type Dated } from "@/lib/birthdayModel";
+import { CARD_FILL_MAX, CARD_MAX, cardPicks, cardSections, cardTotal, ageOn, relDays, shortDate, todayLine, type Dated } from "@/lib/birthdayModel";
+import { useFillCount } from "@/lib/useFillCount";
 import { useBirthdayToday, usePeople } from "@/lib/birthdays";
 import { BirthdayScene } from "./birthdays/BirthdayScene";
 import { BirthdaysPanel, type Level } from "./birthdays/BirthdaysPanel";
@@ -31,9 +32,11 @@ export function BirthdaysWidget() {
   const [open, setOpen] = useState(false);
   const [stack, setStack] = useState<Level[]>([]);
   const opener = useRef<HTMLElement | null>(null);
-  const all = today ? cardSections(people.list, today) : null;
-  // At most CARD_MAX people: today's, one recent, then coming up. "View birthdays" has everyone.
-  const s = all && cardPicks(all);
+  const all = today ? cardSections(people.list, today, CARD_FILL_MAX) : null;
+  // CARD_MAX people: today's, one recent, then coming up; a taller row adds more of Coming up (up to
+  // CARD_FILL_MAX, never growing the row). "View birthdays" has everyone.
+  const { attach: fillRef, style: fillStyle, count: fillCount } = useFillCount({ min: CARD_MAX, max: CARD_FILL_MAX, total: all ? cardTotal(all) : 0, dataKey: `${today}|${people.list.length}` });
+  const s = all && cardPicks(all, fillCount);
 
   const first = all?.today[0] ?? all?.upcoming[0];
   useTileSummary(
@@ -84,7 +87,7 @@ export function BirthdaysWidget() {
   const row = (d: Dated) => {
     const age = d.days > 0 ? ageOn(d.person.birthday, d.date) : null;
     return (
-      <li key={`${d.person.id}:${d.date}`}>
+      <li key={`${d.person.id}:${d.date}`} data-fill-item>
         <button
           type="button"
           className="-mx-2 grid min-h-11 w-[calc(100%+1rem)] cursor-pointer rounded-lg px-2 py-1.5 text-left hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent"
@@ -110,8 +113,9 @@ export function BirthdaysWidget() {
       <BirthdayScene className="absolute inset-x-0 top-0 h-32" />
       <Header />
       <div className="relative flex min-w-0 flex-1 flex-col gap-4 p-5">
+        <div ref={fillRef} style={fillStyle} className="flex min-h-0 flex-col gap-4" data-fill-list>
         {s?.today.map((d) => (
-          <div key={d.person.id} className="grid gap-2 rounded-xl bg-sunk p-3" data-birthday-today={d.person.id}>
+          <div key={d.person.id} className="grid gap-2 rounded-xl bg-sunk p-3" data-birthday-today={d.person.id} data-fill-item>
             <p className="flex items-start gap-1.5 font-display text-lg leading-snug font-bold">
               <span>{todayLine(d.person, d.date)}</span>
               {d.person.fav && (
@@ -162,6 +166,7 @@ export function BirthdaysWidget() {
             <ul className="grid">{s.upcoming.map(row)}</ul>
           </section>
         )}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn inline-flex min-h-11 items-center gap-1.5 font-medium" aria-haspopup="dialog" onClick={(e) => go(e.currentTarget)} data-view-all>
             View birthdays

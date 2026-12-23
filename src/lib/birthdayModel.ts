@@ -190,19 +190,24 @@ export function cardSections(people: readonly PersonWithId[], today: string, upc
   return { today: todays, recent, upcoming: next.slice(0, upcoming) };
 }
 
-/** The card shows at most this many people. */
+/** The card shows this many people (its minimum), and up to CARD_FILL_MAX when its row has spare height. */
 export const CARD_MAX = 4;
+export const CARD_FILL_MAX = 8;
 
 /**
- * What the card shows, at most `max` people: today's first (the rest counted in `moreToday`), then the most
- * recent of Recently (at most one), then Coming up for what's left.
+ * What the card shows, `max` people at most: today's first (at most CARD_MAX; the rest counted in
+ * `moreToday`), then the most recent of Recently (at most one), then Coming up for what's left. A row
+ * with spare height raises `max` (useFillCount): the extras are always more of Coming up.
  */
 export function cardPicks(s: ReturnType<typeof cardSections>, max = CARD_MAX) {
-  const today = s.today.slice(0, max);
+  const today = s.today.slice(0, Math.min(max, CARD_MAX));
   const recent = s.recent.slice(0, Math.min(1, max - today.length));
-  const upcoming = s.upcoming.slice(0, max - today.length - recent.length);
+  const upcoming = s.upcoming.slice(0, Math.max(0, max - today.length - recent.length));
   return { today, moreToday: s.today.length - today.length, recent, upcoming };
 }
+
+/** How many people the card could show at most (for the fill: today's up to CARD_MAX, one recent, all upcoming). */
+export const cardTotal = (s: ReturnType<typeof cardSections>) => Math.min(s.today.length, CARD_MAX) + Math.min(s.recent.length, 1) + s.upcoming.length;
 
 // ---------- the list ----------
 

@@ -8,12 +8,15 @@ import { SlidePanel } from "@/components/SlidePanel";
 import { useNews, useNewsSettings, useReadStories } from "@/lib/news";
 import { filterStories } from "@/lib/newsModel";
 import { chosenTopics, TOPIC_LABELS, type Topic } from "@/lib/newsSources";
+import { useFillCount } from "@/lib/useFillCount";
 import { useNow } from "@/lib/useNow";
 import { NewsPanel, StoryLink } from "./news/NewsPanel";
 import { NewsScene } from "./news/NewsScene";
 import { SourcePicker } from "./news/SourcePicker";
 
 const ON_CARD = 4;
+/** With spare height in its row (desktop grid), the card adds headlines up to this many. */
+const ON_CARD_MAX = 8;
 
 /** The 128px band of the scene with the title and the pencil on it (the card is a bleed widget). */
 function Header() {
@@ -44,7 +47,9 @@ export function NewsWidget() {
   const topics = chosenTopics(settings);
   const current = topic && topics.includes(topic) ? topic : null;
   const stories = data?.stories ?? [];
-  const shown = filterStories(stories, { topic: current }).slice(0, ON_CARD);
+  const matching = filterStories(stories, { topic: current });
+  const { attach: fillRef, style: fillStyle, count: fillCount } = useFillCount<HTMLUListElement>({ min: ON_CARD, max: ON_CARD_MAX, total: matching.length, dataKey: `${current}|${matching.slice(0, ON_CARD_MAX).map((s) => s.id).join()}` });
+  const shown = matching.slice(0, fillCount);
   const failed = data?.failed ?? [];
   useTileSummary(empty ? "No news yet" : stories[0] ? `${stories[0].source}: ${stories[0].title}` : null);
 
@@ -131,9 +136,9 @@ export function NewsWidget() {
         ) : error ? (
           <p className="text-muted">Couldn&apos;t load the news. It&apos;ll try again shortly.</p>
         ) : shown.length ? (
-          <ul data-card-list className="grid gap-4" aria-label={current ? `${TOPIC_LABELS[current]} headlines` : "Latest headlines"}>
+          <ul ref={fillRef} style={fillStyle} data-card-list className="grid min-h-0 content-start gap-4" aria-label={current ? `${TOPIC_LABELS[current]} headlines` : "Latest headlines"}>
             {shown.map((s) => (
-              <li key={s.id}>{now && <StoryLink story={s} now={now.getTime()} read={read.has(s.id)} />}</li>
+              <li key={s.id} data-fill-item>{now && <StoryLink story={s} now={now.getTime()} read={read.has(s.id)} />}</li>
             ))}
           </ul>
         ) : (

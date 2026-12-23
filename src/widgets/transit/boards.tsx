@@ -2,12 +2,15 @@
 
 import { SwapIcon } from "@/components/icons";
 import { useTileSummary } from "@/components/dashboard/WidgetSettingsButton";
+import { useFillCount } from "@/lib/useFillCount";
 import { clock, duration, minutesAway, useDepartures, useRides, weekday } from "@/lib/transit";
 import { addDays, type Departure, type Ride } from "@/lib/transitModel";
 import type { TransitNetwork } from "@/lib/transitTypes";
 import { ExpressBadge, groupDepartures, LineDot, ScheduledLabel } from "./parts";
 
 const SHOW = 3;
+/** A favourite trip's list: up to this many trains with spare height in its row (desktop grid). */
+const SHOW_MAX = 6;
 
 function OutOfDate() {
   return (
@@ -157,12 +160,13 @@ export function TripBoard({
   const upcoming = [...(todays.data?.rides ?? []), ...nextRides.filter((r) => r.service === today)].filter((r) => r.dep >= now - 30_000);
   const later = nextRides.filter((r) => r.service !== today);
   const stale = !!todays.data?.stale.length;
+  const { attach: fillRef, style: fillStyle, count: fillCount } = useFillCount<HTMLUListElement>({ min: SHOW, max: SHOW_MAX, total: upcoming.length, dataKey: `${from}|${to}|${upcoming.slice(0, SHOW_MAX).map((r) => r.id).join()}` });
   useTileSummary(
     `${name(from)} → ${name(to)}${todays.data ? (upcoming[0] ? `: ${clock(upcoming[0].dep)}` : ": no more trains today") : ""}`,
   );
 
   return (
-    <div className="grid gap-3">
+    <div className="flex flex-1 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <p className="min-w-0 font-display text-xl leading-tight font-bold">
           {name(from)} <span className="text-muted">→</span> {name(to)}
@@ -179,9 +183,9 @@ export function TripBoard({
       ) : stale && !upcoming.length ? (
         <OutOfDate />
       ) : upcoming.length ? (
-        <ul className="grid">
-          {upcoming.slice(0, SHOW).map((r) => (
-            <li key={r.id}>
+        <ul ref={fillRef} style={fillStyle} className="grid min-h-0 content-start">
+          {upcoming.slice(0, fillCount).map((r) => (
+            <li key={r.id} data-fill-item>
               <button
                 type="button"
                 className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-sunk focus-visible:outline-2 focus-visible:outline-accent"
