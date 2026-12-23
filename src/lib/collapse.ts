@@ -37,3 +37,11 @@ export function isCollapsed(choice: CollapseChoice | undefined, today: string, a
   if (choice && choice.day === today) return choice.collapsed;
   return auto;
 }
+
+/** Expand all / Collapse all (Menu > Widget settings, phones): every one of `ids` set at once, as if by its chevron today. */
+export const setAll = (choices: CollapseChoices, ids: readonly string[], collapsed: boolean, day: string): CollapseChoices =>
+  ids.reduce((acc, id) => setChoice(acc, id, collapsed, day), choices);
+
+/** Whether every one of `ids` is already collapsed (or expanded), counting each widget's own rule (`auto`). */
+export const allAre = (choices: CollapseChoices, ids: readonly string[], today: string, auto: Readonly<Record<string, boolean | null>>, collapsed: boolean) =>
+  ids.length > 0 && ids.every((id) => isCollapsed(choices[id], today, auto[id] ?? null) === collapsed);

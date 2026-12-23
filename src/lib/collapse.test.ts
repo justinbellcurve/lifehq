@@ -1,7 +1,7 @@
 // Collapsed widgets on phones. Made-up ids and dates. Run: npm test
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isCollapsed, readChoices, setChoice } from "./collapse.ts";
+import { allAre, isCollapsed, readChoices, setAll, setChoice } from "./collapse.ts";
 
 describe("readChoices", () => {
   it("keeps well-formed choices only", () => {
@@ -50,5 +50,30 @@ describe("isCollapsed: check-in's 'Collapse after I close out the day'", () => {
   });
   it("with the setting off (no rule), check-in is like any other widget", () => {
     assert.equal(isCollapsed({ collapsed: true, day: "2026-12-01" }, today, null), true);
+  });
+});
+
+describe("Expand all / Collapse all", () => {
+  const ids = ["weather", "checkin", "news"];
+  it("sets every widget at once, as chevron choices made today; other choices are kept", () => {
+    const before = setChoice({}, "trip", true, "2026-12-16");
+    const all = setAll(before, ids, true, "2026-12-17");
+    assert.deepEqual(all, { trip: { collapsed: true, day: "2026-12-16" }, weather: { collapsed: true, day: "2026-12-17" }, checkin: { collapsed: true, day: "2026-12-17" }, news: { collapsed: true, day: "2026-12-17" } });
+    // Undo is the earlier object, exactly.
+    assert.deepEqual(before, { trip: { collapsed: true, day: "2026-12-16" } });
+  });
+  it("knows when there's nothing to do (each button's disabled state), counting the check-in's own rule", () => {
+    assert.ok(allAre({}, ids, "2026-12-17", {}, false)); // nothing chosen: all expanded → Expand all disabled
+    assert.ok(!allAre({}, ids, "2026-12-17", {}, true));
+    // The day closed out: the check-in collapses by its rule, the rest are expanded → neither is a no-op.
+    const auto = { checkin: true };
+    assert.ok(!allAre({}, ids, "2026-12-17", auto, false));
+    assert.ok(!allAre({}, ids, "2026-12-17", auto, true));
+    // Expand all today overrides the rule for today: now all expanded.
+    assert.ok(allAre(setAll({}, ids, false, "2026-12-17"), ids, "2026-12-17", auto, false));
+    assert.ok(allAre(setAll({}, ids, true, "2026-12-17"), ids, "2026-12-17", auto, true));
+    // An old choice yields to the rule the next day.
+    assert.ok(!allAre(setAll({}, ids, false, "2026-12-16"), ids, "2026-12-17", auto, false));
+    assert.ok(!allAre({}, [], "2026-12-17", {}, true));
   });
 });

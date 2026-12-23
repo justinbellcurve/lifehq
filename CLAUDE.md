@@ -83,9 +83,13 @@ Planning, roadmap and decisions happen in his LifeHQ chat in the Claude app; thi
   focus moves to the chevron now shown. The widget stays mounted (panels and state survive) and reports its line with
   `useTileSummary(text)` from data it already has (Weather "Toronto · 3° Cloudy", Check-in "Day closed" / "2 of 3
   done", Transit the tab's next departure as a clock time, My teams the shown team's next game or live score, News
-  the newest headline, Fitness "2 of 3 visits this week", Trip the countdown; undefined = a part reports it); trip and
+  the newest headline, Fitness "2 of 3 this week", Trip the countdown; undefined = a part reports it); trip and
   My teams hold their slideshow still while collapsed (`useTileCollapsed`). Choices are per device
-  (`lifehq-collapsed`, `useCollapseChoices`, never synced): `{ [id]: { collapsed, day } }`; at 768 px and up everything
+  (`lifehq-collapsed`, `useCollapseChoices`, never synced): `{ [id]: { collapsed, day } }`; Menu > Widget settings has
+  "Expand all" / "Collapse all" at the top on phones only (`CollapseAll`: `setAll` for every widget the phone shows,
+  as chevron choices made today, so they override the check-in's rule for today; toast with Undo restoring the earlier
+  choices exactly; the button that would change nothing is disabled, by `allAre` with each tile's rule, which tiles
+  report to a shared in-memory store, `reportAuto`/`useAutoCollapses`); at 768 px and up everything
   is expanded with no chevron, and the choices are kept. Edit mode keeps collapsed widgets slim, without the chevron.
   A widget's own rule (`useTileAutoCollapse`, `isCollapsed`'s `auto`): check-in's synced setting "Collapse after I
   close out the day" (`checkinSettings` `{ v: 1, collapseAfterClose }`, on by default, `CheckInSettings` above

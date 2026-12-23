@@ -24,7 +24,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { AddWidgetList } from "@/components/dashboard/WidgetList";
 import { useHold } from "@/components/dashboard/useHold";
 import { CollapseButton, WidgetSettingsButton, WidgetTileContext } from "@/components/dashboard/WidgetSettingsButton";
-import { useCollapseChoices, useIsNarrow } from "@/components/dashboard/useCollapse";
+import { reportAuto, useAutoCollapses, useCollapseChoices, useIsNarrow } from "@/components/dashboard/useCollapse";
 import { useDashboardLayout, useIsDesktop, useReducedMotion } from "@/components/dashboard/useDashboardLayout";
 import { GridIcon, MinusIcon, PlusIcon } from "@/components/icons";
 import { openMenuAt } from "@/components/menu/menuNav";
@@ -406,8 +406,9 @@ function Tile({ widget, phoneHidden, span, narrow, widen, busy, phone, today, ch
   // Collapsing (phones): the widget reports its summary line and its own rule (check-in), and stays
   // mounted while collapsed (its panels and state survive; its fast polling waits, `PollPause`).
   const [summary, setSummary] = useState<string | null>(null);
-  const [auto, setAuto] = useState<boolean | null>(null);
-  const report = useMemo(() => ({ summary: setSummary, auto: setAuto }), []);
+  // Its own rule goes to a shared store, so the menu's Expand all / Collapse all knows it too.
+  const auto = useAutoCollapses()[id] ?? null;
+  const report = useMemo(() => ({ summary: setSummary, auto: (v: boolean | null) => reportAuto(id, v) }), [id]);
   const collapsed = phone && !!today && isCollapsed(choice, today, auto);
   const bodyId = useId();
   const choose = useLatest(onChoose);

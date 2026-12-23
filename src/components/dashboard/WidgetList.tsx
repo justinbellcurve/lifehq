@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { BellIcon, ChevronRightIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { BellIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { useMenuNav } from "@/components/menu/menuNav";
 import { scrollIntoPanel, type SubView } from "@/components/SlidePanel";
 import { Toast } from "@/components/Toast";
+import { allAre, setAll, type CollapseChoices } from "@/lib/collapse";
 import type { SavedLayout } from "@/lib/dashboard";
+import { useNow } from "@/lib/useNow";
+import { deviceDay } from "@/widgets/checkin/useCheckins";
 import { movableWidgets, widgetById } from "@/widgets/registry";
 import type { WidgetDefinition } from "@/widgets/types";
+import { useAutoCollapses, useCollapseChoices, useIsNarrow } from "./useCollapse";
 import { useDashboardLayout } from "./useDashboardLayout";
 
 /** Add widget: the widgets not on the dashboard. Each one added goes at the end. */
@@ -79,8 +83,50 @@ export function widgetSettingsView(id: string, section?: string): SubView | null
 }
 
 /**
- * Menu > Widget settings: the widgets on the dashboard, in its order; each opens its settings. Then
- * Add widget and Reset to default (with Undo).
+ * Phones (below 768 px) only: Expand all / Collapse all, for every widget the phone shows (not the
+ * greeting or those hidden on mobile). Each sets the same per-device choice as the chevron, made today
+ * (so it also overrides the check-in's own rule for today); a toast offers Undo, which puts back the
+ * earlier choices exactly. The one that would change nothing is disabled.
+ */
+function CollapseAll({ ids }: { ids: string[] }) {
+  const narrow = useIsNarrow();
+  const now = useNow();
+  const [choices, , replace] = useCollapseChoices();
+  const autos = useAutoCollapses();
+  const [undo, setUndo] = useState<{ before: CollapseChoices; collapsed: boolean; key: number } | null>(null);
+  if (!narrow || !now || !ids.length) return null;
+  const today = deviceDay(now);
+  const apply = (collapsed: boolean) => {
+    setUndo((u) => ({ before: choices, collapsed, key: (u?.key ?? 0) + 1 }));
+    replace((cur) => setAll(cur, ids, collapsed, today));
+  };
+  return (
+    <div className="flex flex-wrap gap-2 px-1" data-collapse-all>
+      <button type="button" className="btn inline-flex min-h-11 items-center gap-1.5 font-medium" disabled={allAre(choices, ids, today, autos, false)} onClick={() => apply(false)} data-expand-all>
+        <ChevronDownIcon width={18} height={18} aria-hidden="true" /> Expand all
+      </button>
+      <button type="button" className="btn inline-flex min-h-11 items-center gap-1.5 font-medium" disabled={allAre(choices, ids, today, autos, true)} onClick={() => apply(true)} data-collapse-all-button>
+        <ChevronDownIcon width={18} height={18} className="rotate-180" aria-hidden="true" /> Collapse all
+      </button>
+      {undo && (
+        <Toast
+          id={`collapse-all-${undo.key}`}
+          message={undo.collapsed ? "All widgets collapsed" : "All widgets expanded"}
+          actionLabel="Undo"
+          onAction={() => {
+            replace(undo.before);
+            setUndo(null);
+          }}
+          onDismiss={() => setUndo(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Menu > Widget settings: on phones, Expand all / Collapse all; the widgets on the dashboard, in its
+ * order; each opens its settings. Then Add widget and Reset to default (with Undo).
  */
 export function WidgetSettings() {
   const layout = useDashboardLayout();
@@ -100,6 +146,7 @@ export function WidgetSettings() {
 
   return (
     <div className="grid gap-4 pb-4">
+      <CollapseAll ids={onDashboard.filter((w) => !layout.phoneHidden.includes(w.id)).map((w) => w.id)} />
       {onDashboard.length ? (
         <ul className="grid gap-1" aria-label="Widgets on your dashboard">
           {onDashboard.map((w) => (

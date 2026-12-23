@@ -39,18 +39,45 @@ function subscribe(cb: () => void) {
 
 const EMPTY: CollapseChoices = {};
 
-/** This device's chevron choices, and a way to record one. */
+function write(next: CollapseChoices) {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+  } catch {
+    /* storage unavailable: nothing to keep */
+  }
+  listeners.forEach((l) => l());
+}
+
+/**
+ * This device's chevron choices, a way to record one, and a way to replace them all (Expand all /
+ * Collapse all, and their Undo).
+ */
 export function useCollapseChoices() {
   const choices = useSyncExternalStore(subscribe, read, () => EMPTY);
-  const choose = (id: string, collapsed: boolean, day: string) => {
-    try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(setChoice(read(), id, collapsed, day)));
-    } catch {
-      /* storage unavailable: nothing to keep */
-    }
-    listeners.forEach((l) => l());
-  };
-  return [choices, choose] as const;
+  const choose = (id: string, collapsed: boolean, day: string) => write(setChoice(read(), id, collapsed, day));
+  const replace = (next: CollapseChoices | ((cur: CollapseChoices) => CollapseChoices)) => write(typeof next === "function" ? next(read()) : next);
+  return [choices, choose, replace] as const;
+}
+
+// Each widget's own collapse rule (`useTileAutoCollapse`: check-in), as its tile last reported it, so
+// the menu knows what Expand all / Collapse all would change. In memory only: tiles report on mount.
+const autoListeners = new Set<() => void>();
+let autos: Readonly<Record<string, boolean | null>> = {};
+const NO_AUTOS: Readonly<Record<string, boolean | null>> = {};
+export function reportAuto(id: string, value: boolean | null) {
+  if ((autos[id] ?? null) === value) return;
+  autos = { ...autos, [id]: value };
+  autoListeners.forEach((l) => l());
+}
+export function useAutoCollapses() {
+  return useSyncExternalStore(
+    (cb) => {
+      autoListeners.add(cb);
+      return () => void autoListeners.delete(cb);
+    },
+    () => autos,
+    () => NO_AUTOS,
+  );
 }
 
 const NARROW = "(max-width: 767.98px)";
