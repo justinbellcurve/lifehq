@@ -1,0 +1,99 @@
+{
+  "generated": "2026-12-26T15:43:50.173Z",
+  "today": "2026-12-26",
+  "agencies": {
+    "go": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "trips": 629,
+        "bytes": 231176
+      },
+      "schedules": [
+        {
+          "file": "go-2026-12-21-4b4b1187.json",
+          "dates": [
+            "2026-12-21",
+            "2027-04-23"
+          ]
+        }
+      ]
+    },
+    "up": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "trips": 166,
+        "bytes": 114542
+      },
+      "schedules": [
+        {
+          "file": "up-2026-12-22-c0681940.json",
+          "dates": [
+            "2026-12-22",
+            "2027-06-20"
+          ]
+        }
+      ]
+    },
+    "ttc": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "platforms": 224,
+        "bytes": 173960
+      },
+      "schedules": [
+        {
+          "file": "ttc-2026-12-20-05ee5f8c.json",
+          "dates": [
+            "2026-12-20",
+            "2027-01-02"
+          ]
+        }
+      ]
+    },
+    "via": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "trips": 83,
+        "bytes": 91372
+      },
+      "schedules": [
+        {
+          "file": "via-2026-11-02-467ae0f1.json",
+          "dates": [
+            "2026-11-02",
+            "2027-03-03"
+          ]
+        }
+      ]
+    },
+    "miway": {
+      "source": "new",
+      "errors": [],
+      "warnings": [],
+      "size": {
+        "stops": 3125,
+        "routes": 67,
+        "stop times": 1835325,
+        "drop-off only": 106953,
+        "stops without boarding": 73
+      },
+      "schedules": [
+        {
+          "file": "miway-2026-11-17-e61b92cf",
+          "dates": [
+            "2026-11-17",
+            "2027-02-21"
+          ]
+        }
+      ]
+    }
+  }
+}
